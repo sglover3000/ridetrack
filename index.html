@@ -120,6 +120,10 @@
           <input id="resScaleCheckbox" type="checkbox" class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
           <span>0x04 x10 scale</span>
         </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200" title="If resistance is missing from 0x2AD2, try reading 0x2AD6 Supported Resistance Range or decoding custom bytes">
+          <input id="resDebugCheckbox" type="checkbox" checked class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
+          <span>Auto-probe 0x2AD6</span>
+        </label>
       </div>
       <button id="demoBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition-colors">
         Start Demo Mode
@@ -457,6 +461,8 @@
       const FTMS_SERVICE_UUID = 0x1826;
       const INDOOR_BIKE_DATA_UUID = 0x2AD2;
       const FTMS_CONTROL_POINT_UUID = 0x2AD9;
+      const SUPPORTED_RESISTANCE_RANGE_UUID = 0x2AD6;
+      const FITNESS_MACHINE_STATUS_UUID = 0x2ADA;
       const CSC_SERVICE_UUID = 0x1816;
       const HR_SERVICE_UUID = 0x180D;
       const BATTERY_SERVICE_UUID = 0x180F;
@@ -505,6 +511,8 @@
         bikeChar: null,
         controlPointChar: null,
         controlReady: false,
+        controlWriteMode: 'auto', // 'auto' | 'withoutResponse' | 'withResponse'
+        resistanceRange: { min: 1, max: 32, step: 1 },
         demoMode: false,
         demoInterval: null,
 
@@ -569,6 +577,7 @@
       const acceptAllCheckbox = el('acceptAllCheckbox');
       const autoStartCheckbox = el('autoStartCheckbox');
       const resScaleCheckbox = el('resScaleCheckbox');
+      const resDebugCheckbox = el('resDebugCheckbox');
       const demoBtn = el('demoBtn');
       const bleWarning = el('bleWarning');
 
@@ -746,18 +755,42 @@
           appendDebug(`TX 0x2AD9 skipped (not connected): ${hex}`);
           return false;
         }
-        try {
-          if (typeof state.controlPointChar.writeValueWithoutResponse === 'function') {
-            await state.controlPointChar.writeValueWithoutResponse(bytes);
-          } else {
-            await state.controlPointChar.writeValue(bytes);
-          }
-          appendDebug(`TX 0x2AD9${label ? ' (' + label + ')' : ''}: ${hex}`, true);
-          return true;
-        } catch (err) {
-          appendDebug(`TX 0x2AD9 error: ${err.message}`, true);
-          return false;
+
+        const props = state.controlPointChar.properties || {};
+        const canWriteNoResp = typeof state.controlPointChar.writeValueWithoutResponse === 'function' && props.writeWithoutResponse;
+        const canWriteResp = typeof state.controlPointChar.writeValueWithResponse === 'function' || typeof state.controlPointChar.writeValue === 'function';
+
+        const attempts = [];
+        if (state.controlWriteMode === 'withResponse') {
+          if (canWriteResp) attempts.push('resp');
+          if (canWriteNoResp) attempts.push('noResp');
+        } else if (state.controlWriteMode === 'withoutResponse') {
+          if (canWriteNoResp) attempts.push('noResp');
+          if (canWriteResp) attempts.push('resp');
+        } else {
+          // Auto: prefer what the characteristic advertises, then try the other
+          if (props.writeWithoutResponse && canWriteNoResp) attempts.push('noResp');
+          if (canWriteResp) attempts.push('resp');
+          if (!props.writeWithoutResponse && canWriteNoResp) attempts.push('noResp');
         }
+
+        for (const mode of attempts) {
+          try {
+            if (mode === 'noResp') {
+              await state.controlPointChar.writeValueWithoutResponse(bytes);
+            } else if (typeof state.controlPointChar.writeValueWithResponse === 'function') {
+              await state.controlPointChar.writeValueWithResponse(bytes);
+            } else {
+              await state.controlPointChar.writeValue(bytes);
+            }
+            state.controlWriteMode = mode === 'noResp' ? 'withoutResponse' : 'withResponse';
+            appendDebug(`TX 0x2AD9 (${mode}${label ? ', ' + label : ''}): ${hex}`, true);
+            return true;
+          } catch (err) {
+            appendDebug(`TX 0x2AD9 ${mode} failed: ${err.message}`, true);
+          }
+        }
+        return false;
       }
 
       async function initControlPoint() {
@@ -766,18 +799,30 @@
           return;
         }
         // 0x00 = Request Control, 0x07 = Start or Resume
-        await writeControlPoint(new Uint8Array([0x00]), 'Request Control');
-        await new Promise(r => setTimeout(r, 120));
-        await writeControlPoint(new Uint8Array([0x07]), 'Start/Resume');
-        state.controlReady = true;
-        cpStatusBadge.textContent = state.demoMode ? '0x2AD9: Simulated' : '0x2AD9: Active';
-        cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        const okReq = await writeControlPoint(new Uint8Array([0x00]), 'Request Control');
+        await new Promise(r => setTimeout(r, 180));
+        const okStart = await writeControlPoint(new Uint8Array([0x07]), 'Start/Resume');
+        state.controlReady = okReq || okStart;
+        if (state.demoMode) {
+          cpStatusBadge.textContent = '0x2AD9: Simulated';
+          cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        } else if (state.controlReady) {
+          cpStatusBadge.textContent = `0x2AD9: ${state.controlWriteMode === 'withResponse' ? 'Write' : 'WriteNR'}`;
+          cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        } else {
+          cpStatusBadge.textContent = '0x2AD9: Write Err';
+          cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        }
       }
 
       async function setTargetResistance(level, forceSend = false) {
-        const clamped = Math.max(1, Math.min(32, Math.round(level)));
+        const minL = state.resistanceRange.min || 1;
+        const maxL = state.resistanceRange.max || 32;
+        const clamped = Math.max(minL, Math.min(maxL, Math.round(level)));
         state.targetResistance = clamped;
         targetResDisplay.textContent = clamped;
+        resSlider.min = minL;
+        resSlider.max = maxL;
         resSlider.value = clamped;
 
         // Highlight matching preset button if any
@@ -791,15 +836,17 @@
         });
 
         if (!forceSend && state.lastSentResistance === clamped) return;
-        state.lastSentResistance = clamped;
 
         // In Demo Mode, reflect target resistance immediately in live telemetry
         if (state.demoMode) {
+          state.lastSentResistance = clamped;
           state.resistanceLevel = clamped;
           updateDashboardUI();
         }
 
         // Opcode 0x04: Set Target Resistance Level
+        // Note: FTMS spec defines Target Resistance Level as uint8 (0.1 resolution) or sint16 on some firmwares.
+        // We support 1-byte raw (1-32) and 2-byte x10 scaled; if 0x2AD9 rejects 0x04 before init, re-init once.
         let payload;
         if (resScaleCheckbox.checked) {
           const scaled = clamped * 10;
@@ -807,7 +854,17 @@
         } else {
           payload = new Uint8Array([0x04, clamped]);
         }
-        await writeControlPoint(payload, `Target L${clamped}`);
+
+        let sent = await writeControlPoint(payload, `Target L${clamped}`);
+        if (!sent && !state.demoMode && state.controlPointChar) {
+          appendDebug('Retrying 0x2AD9 Request Control (0x00) before 0x04...', true);
+          await writeControlPoint(new Uint8Array([0x00]), 'Request Control Retry');
+          await new Promise(r => setTimeout(r, 150));
+          sent = await writeControlPoint(payload, `Target L${clamped} Retry`);
+        }
+        if (sent) {
+          state.lastSentResistance = clamped;
+        }
       }
 
       // ============================================================
@@ -1038,7 +1095,14 @@
         if (parsed.elapsedSec !== undefined) state.bikeElapsedSec = parsed.elapsedSec;
         if (parsed.remainingSec !== undefined) state.remainingSec = parsed.remainingSec;
 
-        lastFlagsSummary.textContent = `Flags: 0x${parsed.flags.toString(16).padStart(4, '0').toUpperCase()} | Len: ${bytes.length}B | Src: ${source}`;
+        // Fallback: if Bit 5 (0x0020) was NOT set or resistance is still null, log once so user can spot custom layout
+        if (parsed.resistanceLevel === undefined && (flags & 0x0020) === 0 && bytes.length >= 6 && state.resistanceLevel === null) {
+          if (state.speedSampleCount % 25 === 1) {
+            appendDebug(`Note: 0x2AD2 flags 0x${flags.toString(16).padStart(4, '0')} omit Bit 5 (Resistance). Check console display vs hex.`);
+          }
+        }
+
+        lastFlagsSummary.textContent = `Flags: 0x${parsed.flags.toString(16).padStart(4, '0').toUpperCase()} | Len: ${bytes.length}B | Res: ${state.resistanceLevel ?? '--'} | Src: ${source}`;
         appendDebug(`RX 0x2AD2 (${source}): ${bytesToHex(bytes)}`);
 
         evaluateWorkoutProfile();
@@ -1095,12 +1159,20 @@
           try {
             const cpChar = await ftmsService.getCharacteristic(FTMS_CONTROL_POINT_UUID);
             state.controlPointChar = cpChar;
-            if (cpChar.properties.indicate || cpChar.properties.notify) {
+            state.controlWriteMode = 'auto';
+            const p = cpChar.properties || {};
+            appendDebug(`0x2AD9 props: write=${!!p.write}, writeNR=${!!p.writeWithoutResponse}, indicate=${!!p.indicate}, notify=${!!p.notify}`, true);
+            if (p.indicate || p.notify) {
               await cpChar.startNotifications();
               cpChar.addEventListener('characteristicvaluechanged', (ev) => {
                 const dv = ev.target.value;
                 const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
                 appendDebug(`RX 0x2AD9 Response: ${bytesToHex(bytes)}`, true);
+                // Decode FTMS Control Point Response (0x80, reqOpCode, resultCode)
+                if (bytes.length >= 3 && bytes[0] === 0x80) {
+                  const resNames = { 0x01: 'Success', 0x02: 'Not Supported', 0x03: 'Invalid Param', 0x04: 'Op Failed', 0x05: 'Control Not Permitted' };
+                  appendDebug(`0x2AD9 Result: op=0x${bytes[1].toString(16).toUpperCase()} -> ${resNames[bytes[2]] || '0x' + bytes[2].toString(16)}`, true);
+                }
               });
             }
             await initControlPoint();
@@ -1109,6 +1181,44 @@
             state.controlPointChar = null;
             cpStatusBadge.textContent = '0x2AD9: Unavailable';
             appendDebug(`0x2AD9 Control Point not available: ${cpErr.message}`);
+          }
+
+          // Optional: probe Fitness Machine Status (0x2ADA) for resistance change notifications
+          try {
+            const statusChar = await ftmsService.getCharacteristic(FITNESS_MACHINE_STATUS_UUID);
+            await statusChar.startNotifications();
+            statusChar.addEventListener('characteristicvaluechanged', (ev) => {
+              const dv = ev.target.value;
+              const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+              appendDebug(`RX 0x2ADA Status: ${bytesToHex(bytes)}`, true);
+              if (bytes.length >= 2 && bytes[0] === 0x08) {
+                // 0x08 = Target Resistance Level Changed
+                const lvl = bytes.length >= 3 ? (bytes[1] | (bytes[2] << 8)) : bytes[1];
+                state.resistanceLevel = lvl > 100 ? Math.round(lvl / 10) : lvl;
+                updateDashboardUI();
+              }
+            });
+          } catch (_) {
+            // Optional characteristic
+          }
+
+          // Optional: probe Supported Resistance Range (0x2AD6)
+          if (resDebugCheckbox.checked) {
+            try {
+              const rangeChar = await ftmsService.getCharacteristic(SUPPORTED_RESISTANCE_RANGE_UUID);
+              const rdv = await rangeChar.readValue();
+              if (rdv.byteLength >= 6) {
+                const minR = rdv.getInt16(0, true);
+                const maxR = rdv.getInt16(2, true);
+                const incR = rdv.getInt16(4, true);
+                state.resistanceRange = { min: minR, max: maxR, step: incR || 1 };
+                resSlider.min = minR;
+                resSlider.max = maxR;
+                appendDebug(`0x2AD6 Resistance Range: min=${minR}, max=${maxR}, step=${incR}`, true);
+              }
+            } catch (_) {
+              // Optional characteristic
+            }
           }
 
           state.connected = true;
