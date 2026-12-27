@@ -1,0 +1,1628 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RideTrack FTMS — Indoor Bike Tracker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#090d14',
+            cardbg: '#111827',
+            cardborder: '#1f2937',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090d14;
+      color: #f3f4f6;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom scrollbar for debug log */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast / Message Box (No alert/confirm) -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm font-medium text-white shadow-2xl transition-all duration-200 flex items-center gap-2 max-w-[92vw]">
+    <span id="toastDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+    <span id="toastMsg">Ready</span>
+  </div>
+
+  <!-- Sticky Top Header -->
+  <header class="sticky top-0 z-40 bg-[#090d14]/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Status -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <!-- Bike Icon SVG -->
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5.5" cy="17.5" r="3.5" />
+            <circle cx="18.5" cy="17.5" r="3.5" />
+            <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">RideTrack <span class="text-emerald-400">FTMS</span></h1>
+            <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+              <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              <span id="statusText">Disconnected</span>
+            </span>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-400 truncate">
+            <span id="deviceNameDisplay" class="truncate">Target: SPORT02-084C (0x1826)</span>
+            <span id="batteryDisplay" class="hidden text-emerald-400 font-medium shrink-0">• --%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Unit Toggle -->
+        <div class="inline-flex rounded-xl bg-slate-900 p-1 border border-slate-800" role="group" aria-label="Unit toggle">
+          <button id="unitMiBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors bg-emerald-500/20 text-emerald-300">MI</button>
+          <button id="unitKmBtn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors text-slate-400 hover:text-white">KM</button>
+        </div>
+
+        <!-- Connect / Disconnect Button -->
+        <button id="connectBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all flex items-center gap-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m7 7 10 10-5 5V2l5 5L7 17" />
+          </svg>
+          <span id="connectBtnText">Connect Bike</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Secondary Utility Bar -->
+    <div class="max-w-5xl mx-auto px-4 pb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+      <div class="flex items-center gap-4 flex-wrap">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200">
+          <input id="acceptAllCheckbox" type="checkbox" class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
+          <span>Scan all BLE devices (fallback)</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200">
+          <input id="autoStartCheckbox" type="checkbox" checked class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
+          <span>Auto-start on pedal</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200" title="Toggle between 1-byte (1-32) and 2-byte x10 resolution for FTMS opcode 0x04">
+          <input id="resScaleCheckbox" type="checkbox" class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
+          <span>0x04 x10 scale</span>
+        </label>
+      </div>
+      <button id="demoBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition-colors">
+        Start Demo Mode
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- Web Bluetooth Compatibility Warning (hidden if supported) -->
+    <div id="bleWarning" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200">
+      <strong class="font-bold">Web Bluetooth not detected.</strong> On Android, please open this page in <strong>Google Chrome</strong> (HTTPS or localhost). You can still use <strong>Demo Mode</strong> to preview the dashboard, charts, and CSV export.
+    </div>
+
+    <!-- Hero Metrics Grid (Time, Distance, Speed) -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4" aria-label="Primary ride metrics">
+      <!-- Elapsed Time Card -->
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-5 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Elapsed Time</span>
+          <span id="timerStateDot" class="w-2 h-2 rounded-full bg-slate-600"></span>
+        </div>
+        <div id="valTime" class="mt-2 text-5xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white tabular-nums">00:00</div>
+        <div class="mt-3 text-xs text-slate-400 flex items-center justify-between">
+          <span id="timeSourceLabel">Local timer</span>
+          <span id="valTimeRemaining" class="hidden text-cyan-400 font-mono">Rem: --:--</span>
+        </div>
+      </div>
+
+      <!-- Distance Card -->
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-5 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Distance</span>
+          <span id="distSourceBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Waiting</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="valDistance" class="text-5xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-emerald-400 tabular-nums">0.00</span>
+          <span id="unitDistLabel" class="text-sm font-bold text-slate-400">MI</span>
+        </div>
+        <div class="mt-3 text-xs text-slate-400">
+          Avg Speed: <span id="valAvgSpeed" class="text-slate-200 font-semibold tabular-nums">0.0</span> <span class="unitSpeedInline">mph</span>
+        </div>
+      </div>
+
+      <!-- Instantaneous Speed Card -->
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-5 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Speed</span>
+          <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">Live</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="valSpeed" class="text-5xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-cyan-400 tabular-nums">0.0</span>
+          <span id="unitSpeedLabel" class="text-sm font-bold text-slate-400">MPH</span>
+        </div>
+        <div class="mt-3 text-xs text-slate-400">
+          Max Speed: <span id="valMaxSpeed" class="text-slate-200 font-semibold tabular-nums">0.0</span> <span class="unitSpeedInline">mph</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ride Controls Bar -->
+    <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#111827] border border-slate-800/90 p-3.5 shadow-lg">
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="startPauseBtn" type="button" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95 transition-all min-w-[100px]">
+          Start
+        </button>
+        <button id="resetBtn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 active:scale-95 transition-all">
+          Finish / Reset
+        </button>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="autoSaveBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 font-medium">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span id="autoSaveBadgeText">Auto-save armed</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- Resistance & Route Control Card (FTMS 0x2AD9) -->
+    <section class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 sm:p-5 shadow-lg space-y-4" aria-label="Resistance and Route Control">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h2 class="text-sm font-bold text-white">Resistance &amp; Route Control</h2>
+          <span id="cpStatusBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">0x2AD9: Standby</span>
+        </div>
+        <button id="reinitControlBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 active:scale-95 transition-all">
+          Re-init Control
+        </button>
+      </div>
+
+      <!-- Mode Selector Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800" role="tablist">
+        <button id="modeManualBtn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-500/30">
+          Manual Control
+        </button>
+        <button id="modeAlpeBtn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+          Alpe d'Huez
+        </button>
+        <button id="modeHiitBtn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+          HIIT (20m)
+        </button>
+      </div>
+
+      <!-- Manual Target Resistance Controls -->
+      <div id="manualControlPanel" class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-baseline gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Target Level</span>
+            <span id="targetResDisplay" class="text-2xl font-extrabold text-amber-400 tabular-nums">6</span>
+            <span class="text-xs text-slate-500">/ 32</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="resMinusBtn" type="button" class="w-11 h-10 rounded-xl font-extrabold text-base bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 active:scale-95 transition-all" aria-label="Decrease resistance">-1</button>
+            <button id="resPlusBtn" type="button" class="w-11 h-10 rounded-xl font-extrabold text-base bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 active:scale-95 transition-all" aria-label="Increase resistance">+1</button>
+          </div>
+        </div>
+
+        <input id="resSlider" type="range" min="1" max="32" value="6" class="w-full h-2.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-amber-400" />
+
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" data-preset="4" class="res-preset-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors">
+            Flat <span class="text-amber-400 block sm:inline">L4</span>
+          </button>
+          <button type="button" data-preset="10" class="res-preset-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors">
+            Rolling <span class="text-amber-400 block sm:inline">L10</span>
+          </button>
+          <button type="button" data-preset="18" class="res-preset-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors">
+            Climb <span class="text-amber-400 block sm:inline">L18</span>
+          </button>
+          <button type="button" data-preset="26" class="res-preset-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors">
+            Steep <span class="text-amber-400 block sm:inline">L26</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tour de France: Alpe d'Huez Route Profile -->
+      <div id="alpeRoutePanel" class="hidden space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <span class="font-bold text-white">Stage 12: Alpe d'Huez (13.8 km / 8.6 mi)</span>
+            <span class="text-slate-400 block sm:inline sm:ml-2">Auto-adjusts resistance L6 → L26 by distance</span>
+          </div>
+          <div class="flex items-center gap-3 tabular-nums">
+            <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 font-bold border border-amber-500/30">
+              Grade: <span id="alpeGradeText">7.9%</span>
+            </span>
+            <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-200 font-bold border border-slate-800">
+              Target: <span id="alpeTargetLevelText" class="text-amber-400">L6</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Visual SVG Elevation Profile -->
+        <div class="relative w-full rounded-xl bg-slate-950/90 border border-slate-800 p-2">
+          <svg id="alpeSvg" viewBox="0 0 600 130" class="w-full h-28 sm:h-32 overflow-visible" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="alpeFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45" />
+                <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.03" />
+              </linearGradient>
+            </defs>
+            <!-- Grid lines -->
+            <line x1="0" y1="32" x2="600" y2="32" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+            <line x1="0" y1="65" x2="600" y2="65" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+            <line x1="0" y1="98" x2="600" y2="98" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+            <!-- Elevation Area & Stroke -->
+            <path id="alpeAreaPath" fill="url(#alpeFill)" d="" />
+            <path id="alpeLinePath" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="" />
+            <!-- Progress Marker -->
+            <line id="alpeProgressLine" x1="0" y1="0" x2="0" y2="130" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="3 3" />
+            <circle id="alpeProgressDot" cx="0" cy="115" r="5.5" fill="#22d3ee" stroke="#090d14" stroke-width="2" />
+          </svg>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-slate-400 tabular-nums">
+          <span>Progress: <strong id="alpeProgressPct" class="text-cyan-300">0%</strong> (<span id="alpeDistProgress">0.00 / 8.57 mi</span>)</span>
+          <span>21 Hairpins • Summit 1,850m</span>
+        </div>
+      </div>
+
+      <!-- HIIT Intervals (20m) Panel -->
+      <div id="hiitPanel" class="hidden space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Current Interval</div>
+            <div id="hiitPhaseName" class="text-base font-extrabold text-emerald-400">Warmup (3:00)</div>
+          </div>
+          <div class="flex items-center gap-3 tabular-nums">
+            <div class="text-right">
+              <div class="text-[11px] text-slate-400">Next change in</div>
+              <div id="hiitCountdown" class="text-sm font-bold text-white font-mono">03:00</div>
+            </div>
+            <span class="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 text-xs font-bold border border-amber-500/30">
+              Target: <span id="hiitTargetLevelText">L6</span>
+            </span>
+          </div>
+        </div>
+        <!-- Interval Progress Bar -->
+        <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+          <div id="hiitBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>3m Warmup (L6) → 14× [30s Sprint L20 / 30s Rec L6] → 3m Cooldown (L4)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Secondary Stat Cards (Cadence, Resistance, Power, Calories, HR) -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" aria-label="Secondary metrics">
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 shadow-md">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cadence</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="valCadence" class="text-3xl font-extrabold text-white tabular-nums">0</span>
+          <span class="text-xs font-semibold text-slate-400">RPM</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">Avg: <span id="valAvgCadence" class="text-slate-300 tabular-nums">0</span></div>
+      </div>
+
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 shadow-md">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Resistance</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="valResistance" class="text-3xl font-extrabold text-amber-400 tabular-nums">--</span>
+          <span class="text-xs font-semibold text-slate-400">LVL</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">Magnetic load</div>
+      </div>
+
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 shadow-md">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Power</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="valPower" class="text-3xl font-extrabold text-purple-400 tabular-nums">--</span>
+          <span class="text-xs font-semibold text-slate-400">W</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">Avg: <span id="valAvgPower" class="text-slate-300 tabular-nums">--</span></div>
+      </div>
+
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 shadow-md">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Calories</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="valCalories" class="text-3xl font-extrabold text-orange-400 tabular-nums">0</span>
+          <span class="text-xs font-semibold text-slate-400">kcal</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500" id="valEnergyRate">-- kcal/h</div>
+      </div>
+
+      <div class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 shadow-md col-span-2 sm:col-span-1">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Heart Rate</div>
+        <div class="mt-1.5 flex items-baseline gap-1.5">
+          <span id="valHeartRate" class="text-3xl font-extrabold text-rose-400 tabular-nums">--</span>
+          <span class="text-xs font-semibold text-slate-400">BPM</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500" id="valMet">MET: --</div>
+      </div>
+    </section>
+
+    <!-- Live Scrolling Chart (Lightweight Responsive Canvas) -->
+    <section class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 sm:p-5 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-sm font-bold text-white">Live Telemetry</h2>
+          <p class="text-xs text-slate-400">Speed &amp; Cadence over the last 2 minutes</p>
+        </div>
+        <div class="flex items-center gap-4 text-xs font-semibold">
+          <span class="flex items-center gap-1.5 text-cyan-400">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+            Speed (<span class="unitSpeedInline">mph</span>)
+          </span>
+          <span class="flex items-center gap-1.5 text-emerald-400">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            Cadence (RPM)
+          </span>
+        </div>
+      </div>
+      <div class="relative w-full h-48 sm:h-56">
+        <canvas id="telemetryChart" class="w-full h-full block"></canvas>
+      </div>
+    </section>
+
+    <!-- Ride History & CSV Export -->
+    <section class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 sm:p-5 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-sm font-bold text-white">Ride History</h2>
+          <p class="text-xs text-slate-400">Saved locally on this device</p>
+        </div>
+        <button id="exportCsvBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition-colors flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Export CSV
+        </button>
+      </div>
+
+      <div id="historyEmpty" class="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+        No saved rides yet. Rides auto-save automatically when you finish, reset, or disconnect.
+      </div>
+
+      <div id="historyList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- Collapsible BLE Debug Log Drawer -->
+    <section class="rounded-2xl bg-[#111827] border border-slate-800/90 overflow-hidden shadow-lg">
+      <button id="debugToggleBtn" type="button" class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-800/40 transition-colors">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+          <span class="text-sm font-bold text-white">BLE Debug Log</span>
+          <span class="text-xs text-slate-400 font-mono">(0x2AD2 RX &amp; 0x2AD9 TX)</span>
+        </div>
+        <svg id="debugChevron" class="w-4 h-4 text-slate-400 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+
+      <div id="debugPanel" class="hidden border-t border-slate-800/90 p-4 space-y-3 bg-[#0b101b]">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div id="lastFlagsSummary" class="text-xs font-mono text-emerald-400 break-all">Flags: waiting for packet...</div>
+          <button id="clearDebugBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Clear Log</button>
+        </div>
+        <div id="debugLog" class="h-44 overflow-y-auto font-mono text-[11px] leading-relaxed text-slate-300 space-y-1 bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
+          <div class="text-slate-500">Ready. Connect to SPORT02-084C or start Demo Mode to inspect incoming packets.</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (() => {
+      // ============================================================
+      // CONSTANTS & STATE
+      // ============================================================
+      const FTMS_SERVICE_UUID = 0x1826;
+      const INDOOR_BIKE_DATA_UUID = 0x2AD2;
+      const FTMS_CONTROL_POINT_UUID = 0x2AD9;
+      const CSC_SERVICE_UUID = 0x1816;
+      const HR_SERVICE_UUID = 0x180D;
+      const BATTERY_SERVICE_UUID = 0x180F;
+      const BATTERY_LEVEL_UUID = 0x2A19;
+
+      const KM_TO_MI = 0.621371;
+      const STORAGE_KEY = 'ridetrack_ftms_history_v1';
+      const MAX_CHART_POINTS = 120; // ~2 minutes at 1 sample/sec
+
+      // Tour de France: Alpe d'Huez 13.8 km climb segments (km, grade %, resistance level 6..26)
+      const ALPE_TOTAL_METERS = 13800;
+      const ALPE_PROFILE = [
+        { distM: 0,     elevM: 720,  grade: 8.5,  level: 14 },
+        { distM: 1200,  elevM: 822,  grade: 10.4, level: 22 },
+        { distM: 2500,  elevM: 957,  grade: 9.8,  level: 20 },
+        { distM: 4000,  elevM: 1104, grade: 8.2,  level: 16 },
+        { distM: 5500,  elevM: 1227, grade: 7.4,  level: 13 },
+        { distM: 7000,  elevM: 1338, grade: 9.5,  level: 19 },
+        { distM: 8500,  elevM: 1480, grade: 11.2, level: 25 },
+        { distM: 10000, elevM: 1648, grade: 8.6,  level: 17 },
+        { distM: 11500, elevM: 1777, grade: 6.2,  level: 10 },
+        { distM: 12800, elevM: 1857, grade: 11.5, level: 26 },
+        { distM: 13800, elevM: 1972, grade: 4.5,  level: 6  }
+      ];
+
+      // 20-minute (1200s) HIIT Workout Schedule
+      const HIIT_TOTAL_SEC = 1200;
+      const HIIT_SEGMENTS = (() => {
+        const segs = [{ start: 0, end: 180, name: 'Warmup', level: 6 }];
+        let t = 180;
+        for (let i = 1; i <= 14; i++) {
+          segs.push({ start: t, end: t + 30, name: `Sprint ${i}/14`, level: 20 });
+          t += 30;
+          segs.push({ start: t, end: t + 30, name: `Recovery ${i}/14`, level: 6 });
+          t += 30;
+        }
+        segs.push({ start: 1020, end: 1200, name: 'Cooldown', level: 4 });
+        return segs;
+      })();
+
+      const state = {
+        unit: 'mi', // 'mi' | 'km'
+        connected: false,
+        device: null,
+        server: null,
+        bikeChar: null,
+        controlPointChar: null,
+        controlReady: false,
+        demoMode: false,
+        demoInterval: null,
+
+        // Auto-save tracking
+        sessionSaved: false,
+
+        // Resistance & Workout mode
+        workoutMode: 'manual', // 'manual' | 'alpe' | 'hiit'
+        targetResistance: 6,
+        lastSentResistance: null,
+
+        // Timer & Ride Tracking
+        running: false,
+        timerInterval: null,
+        localElapsedSec: 0,
+        lastSpeedTimestamp: null,
+        bikeElapsedSec: null,
+        remainingSec: null,
+
+        // Metrics
+        speedKmh: 0,
+        avgSpeedKmhFromBike: null,
+        cadenceRpm: 0,
+        avgCadenceFromBike: null,
+        distanceMeters: 0,
+        bikeReportsDistance: false,
+        resistanceLevel: null,
+        powerWatts: null,
+        avgPowerFromBike: null,
+        totalCalories: 0,
+        energyPerHour: null,
+        heartRate: null,
+        met: null,
+
+        // Session aggregates
+        maxSpeedKmh: 0,
+        speedSampleSum: 0,
+        speedSampleCount: 0,
+        cadenceSampleSum: 0,
+        cadenceSampleCount: 0,
+
+        // Telemetry chart data
+        chartData: []
+      };
+
+      // ============================================================
+      // DOM HELPERS & REFERENCES
+      // ============================================================
+      const el = (id) => document.getElementById(id);
+
+      const toast = el('toast');
+      const toastDot = el('toastDot');
+      const toastMsg = el('toastMsg');
+
+      const statusBadge = el('statusBadge');
+      const statusDot = el('statusDot');
+      const statusText = el('statusText');
+      const connectBtn = el('connectBtn');
+      const connectBtnText = el('connectBtnText');
+      const deviceNameDisplay = el('deviceNameDisplay');
+      const batteryDisplay = el('batteryDisplay');
+      const acceptAllCheckbox = el('acceptAllCheckbox');
+      const autoStartCheckbox = el('autoStartCheckbox');
+      const resScaleCheckbox = el('resScaleCheckbox');
+      const demoBtn = el('demoBtn');
+      const bleWarning = el('bleWarning');
+
+      const unitMiBtn = el('unitMiBtn');
+      const unitKmBtn = el('unitKmBtn');
+
+      const valTime = el('valTime');
+      const timerStateDot = el('timerStateDot');
+      const timeSourceLabel = el('timeSourceLabel');
+      const valTimeRemaining = el('valTimeRemaining');
+
+      const valDistance = el('valDistance');
+      const distSourceBadge = el('distSourceBadge');
+      const unitDistLabel = el('unitDistLabel');
+      const valAvgSpeed = el('valAvgSpeed');
+
+      const valSpeed = el('valSpeed');
+      const unitSpeedLabel = el('unitSpeedLabel');
+      const valMaxSpeed = el('valMaxSpeed');
+
+      const valCadence = el('valCadence');
+      const valAvgCadence = el('valAvgCadence');
+      const valResistance = el('valResistance');
+      const valPower = el('valPower');
+      const valAvgPower = el('valAvgPower');
+      const valCalories = el('valCalories');
+      const valEnergyRate = el('valEnergyRate');
+      const valHeartRate = el('valHeartRate');
+      const valMet = el('valMet');
+
+      const startPauseBtn = el('startPauseBtn');
+      const resetBtn = el('resetBtn');
+      const autoSaveBadge = el('autoSaveBadge');
+      const autoSaveBadgeText = el('autoSaveBadgeText');
+
+      // Resistance & Route Control DOM
+      const cpStatusBadge = el('cpStatusBadge');
+      const reinitControlBtn = el('reinitControlBtn');
+      const modeManualBtn = el('modeManualBtn');
+      const modeAlpeBtn = el('modeAlpeBtn');
+      const modeHiitBtn = el('modeHiitBtn');
+      const manualControlPanel = el('manualControlPanel');
+      const alpeRoutePanel = el('alpeRoutePanel');
+      const hiitPanel = el('hiitPanel');
+      const targetResDisplay = el('targetResDisplay');
+      const resMinusBtn = el('resMinusBtn');
+      const resPlusBtn = el('resPlusBtn');
+      const resSlider = el('resSlider');
+
+      const alpeGradeText = el('alpeGradeText');
+      const alpeTargetLevelText = el('alpeTargetLevelText');
+      const alpeAreaPath = el('alpeAreaPath');
+      const alpeLinePath = el('alpeLinePath');
+      const alpeProgressLine = el('alpeProgressLine');
+      const alpeProgressDot = el('alpeProgressDot');
+      const alpeProgressPct = el('alpeProgressPct');
+      const alpeDistProgress = el('alpeDistProgress');
+
+      const hiitPhaseName = el('hiitPhaseName');
+      const hiitCountdown = el('hiitCountdown');
+      const hiitTargetLevelText = el('hiitTargetLevelText');
+      const hiitBar = el('hiitBar');
+
+      const historyEmpty = el('historyEmpty');
+      const historyList = el('historyList');
+      const exportCsvBtn = el('exportCsvBtn');
+
+      const debugToggleBtn = el('debugToggleBtn');
+      const debugChevron = el('debugChevron');
+      const debugPanel = el('debugPanel');
+      const lastFlagsSummary = el('lastFlagsSummary');
+      const debugLog = el('debugLog');
+      const clearDebugBtn = el('clearDebugBtn');
+
+      const telemetryChart = el('telemetryChart');
+      const chartCtx = telemetryChart.getContext('2d');
+
+      // ============================================================
+      // UTILITY FUNCTIONS
+      // ============================================================
+      let toastTimer = null;
+      function showToast(msg, type = 'ok') {
+        toastMsg.textContent = msg;
+        toastDot.className = type === 'warn'
+          ? 'w-2 h-2 rounded-full bg-amber-400 shrink-0'
+          : (type === 'err' ? 'w-2 h-2 rounded-full bg-rose-400 shrink-0' : 'w-2 h-2 rounded-full bg-emerald-400 shrink-0');
+        toast.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+      }
+
+      function formatTime(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const hrs = Math.floor(s / 3600);
+        const mins = Math.floor((s % 3600) / 60);
+        const secs = s % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+      }
+
+      function convertSpeed(kmh) {
+        return state.unit === 'mi' ? kmh * KM_TO_MI : kmh;
+      }
+
+      function convertDistance(meters) {
+        const km = meters / 1000;
+        return state.unit === 'mi' ? km * KM_TO_MI : km;
+      }
+
+      function appendDebug(text, isHighlight = false) {
+        const row = document.createElement('div');
+        const ts = new Date().toLocaleTimeString([], { hour12: false });
+        row.className = isHighlight ? 'text-cyan-300' : 'text-slate-300';
+        row.textContent = `[${ts}] ${text}`;
+        debugLog.appendChild(row);
+        while (debugLog.children.length > 80) {
+          debugLog.removeChild(debugLog.firstChild);
+        }
+        debugLog.scrollTop = debugLog.scrollHeight;
+      }
+
+      function bytesToHex(uint8Arr) {
+        return Array.from(uint8Arr)
+          .map(b => b.toString(16).padStart(2, '0').toUpperCase())
+          .join(' ');
+      }
+
+      function updateAutoSaveBadge(saved) {
+        if (saved) {
+          autoSaveBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold';
+          autoSaveBadgeText.textContent = 'Auto-saved';
+        } else {
+          autoSaveBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 font-medium';
+          autoSaveBadgeText.textContent = 'Auto-save armed';
+        }
+      }
+
+      // ============================================================
+      // CONNECTION STATUS UI
+      // ============================================================
+      function setConnectionUI(mode, label = '') {
+        if (mode === 'connected') {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          statusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+          statusText.textContent = 'Connected';
+          connectBtnText.textContent = 'Disconnect';
+          deviceNameDisplay.textContent = label || 'FTMS Bike';
+        } else if (mode === 'connecting') {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+          statusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+          statusText.textContent = 'Connecting…';
+          connectBtnText.textContent = 'Cancel';
+        } else {
+          statusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700';
+          statusDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
+          statusText.textContent = 'Disconnected';
+          connectBtnText.textContent = 'Connect Bike';
+          deviceNameDisplay.textContent = 'Target: SPORT02-084C (0x1826)';
+          batteryDisplay.classList.add('hidden');
+          cpStatusBadge.textContent = '0x2AD9: Standby';
+          cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+        }
+      }
+
+      // ============================================================
+      // FTMS 0x2AD9 CONTROL POINT WRITE & RESISTANCE COMMANDS
+      // ============================================================
+      async function writeControlPoint(bytes, label = '') {
+        const hex = bytesToHex(bytes);
+        if (state.demoMode) {
+          appendDebug(`TX 0x2AD9 (SIM${label ? ' ' + label : ''}): ${hex}`, true);
+          return true;
+        }
+        if (!state.controlPointChar) {
+          appendDebug(`TX 0x2AD9 skipped (not connected): ${hex}`);
+          return false;
+        }
+        try {
+          if (typeof state.controlPointChar.writeValueWithoutResponse === 'function') {
+            await state.controlPointChar.writeValueWithoutResponse(bytes);
+          } else {
+            await state.controlPointChar.writeValue(bytes);
+          }
+          appendDebug(`TX 0x2AD9${label ? ' (' + label + ')' : ''}: ${hex}`, true);
+          return true;
+        } catch (err) {
+          appendDebug(`TX 0x2AD9 error: ${err.message}`, true);
+          return false;
+        }
+      }
+
+      async function initControlPoint() {
+        if (!state.controlPointChar && !state.demoMode) {
+          showToast('Connect bike first to initialize control.', 'warn');
+          return;
+        }
+        // 0x00 = Request Control, 0x07 = Start or Resume
+        await writeControlPoint(new Uint8Array([0x00]), 'Request Control');
+        await new Promise(r => setTimeout(r, 120));
+        await writeControlPoint(new Uint8Array([0x07]), 'Start/Resume');
+        state.controlReady = true;
+        cpStatusBadge.textContent = state.demoMode ? '0x2AD9: Simulated' : '0x2AD9: Active';
+        cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      }
+
+      async function setTargetResistance(level, forceSend = false) {
+        const clamped = Math.max(1, Math.min(32, Math.round(level)));
+        state.targetResistance = clamped;
+        targetResDisplay.textContent = clamped;
+        resSlider.value = clamped;
+
+        // Highlight matching preset button if any
+        document.querySelectorAll('.res-preset-btn').forEach(btn => {
+          const p = Number(btn.dataset.preset);
+          if (p === clamped) {
+            btn.className = 'res-preset-btn py-2 px-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40 transition-colors';
+          } else {
+            btn.className = 'res-preset-btn py-2 px-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors';
+          }
+        });
+
+        if (!forceSend && state.lastSentResistance === clamped) return;
+        state.lastSentResistance = clamped;
+
+        // In Demo Mode, reflect target resistance immediately in live telemetry
+        if (state.demoMode) {
+          state.resistanceLevel = clamped;
+          updateDashboardUI();
+        }
+
+        // Opcode 0x04: Set Target Resistance Level
+        let payload;
+        if (resScaleCheckbox.checked) {
+          const scaled = clamped * 10;
+          payload = new Uint8Array([0x04, scaled & 0xff, (scaled >> 8) & 0xff]);
+        } else {
+          payload = new Uint8Array([0x04, clamped]);
+        }
+        await writeControlPoint(payload, `Target L${clamped}`);
+      }
+
+      // ============================================================
+      // WORKOUT & ROUTE SIMULATOR ENGINE
+      // ============================================================
+      function initAlpeSvg() {
+        const minElev = 700;
+        const maxElev = 2000;
+        const w = 600;
+        const h = 130;
+        const padTop = 14;
+        const padBot = 10;
+
+        const pts = ALPE_PROFILE.map(p => {
+          const x = (p.distM / ALPE_TOTAL_METERS) * w;
+          const norm = (p.elevM - minElev) / (maxElev - minElev);
+          const y = h - padBot - norm * (h - padTop - padBot);
+          return { x, y };
+        });
+
+        const lineD = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+        const areaD = `${lineD} L ${w} ${h} L 0 ${h} Z`;
+        alpeLinePath.setAttribute('d', lineD);
+        alpeAreaPath.setAttribute('d', areaD);
+      }
+
+      function evaluateWorkoutProfile() {
+        if (state.workoutMode === 'alpe') {
+          const distM = Math.min(ALPE_TOTAL_METERS, Math.max(0, state.distanceMeters));
+          const pct = (distM / ALPE_TOTAL_METERS) * 100;
+
+          // Find current segment
+          let segIdx = 0;
+          for (let i = 0; i < ALPE_PROFILE.length - 1; i++) {
+            if (distM >= ALPE_PROFILE[i].distM) segIdx = i;
+          }
+          const s0 = ALPE_PROFILE[segIdx];
+          const s1 = ALPE_PROFILE[Math.min(ALPE_PROFILE.length - 1, segIdx + 1)];
+          const segSpan = Math.max(1, s1.distM - s0.distM);
+          const t = Math.min(1, Math.max(0, (distM - s0.distM) / segSpan));
+          const interpElev = s0.elevM + (s1.elevM - s0.elevM) * t;
+
+          const x = (distM / ALPE_TOTAL_METERS) * 600;
+          const norm = (interpElev - 700) / (2000 - 700);
+          const y = 130 - 10 - norm * (130 - 24);
+
+          alpeProgressLine.setAttribute('x1', x.toFixed(1));
+          alpeProgressLine.setAttribute('x2', x.toFixed(1));
+          alpeProgressDot.setAttribute('cx', x.toFixed(1));
+          alpeProgressDot.setAttribute('cy', y.toFixed(1));
+
+          alpeProgressPct.textContent = `${pct.toFixed(0)}%`;
+          const curDisp = convertDistance(distM).toFixed(2);
+          const totDisp = convertDistance(ALPE_TOTAL_METERS).toFixed(2);
+          const uLabel = state.unit === 'mi' ? 'mi' : 'km';
+          alpeDistProgress.textContent = `${curDisp} / ${totDisp} ${uLabel}`;
+          alpeGradeText.textContent = `${s0.grade.toFixed(1)}%`;
+          alpeTargetLevelText.textContent = `L${s0.level}`;
+
+          if (state.running && state.targetResistance !== s0.level) {
+            setTargetResistance(s0.level);
+          }
+        } else if (state.workoutMode === 'hiit') {
+          const elapsed = state.bikeElapsedSec !== null && state.bikeElapsedSec > 0 ? state.bikeElapsedSec : state.localElapsedSec;
+          const clampedSec = Math.min(HIIT_TOTAL_SEC - 1, Math.max(0, elapsed));
+          const seg = HIIT_SEGMENTS.find(s => clampedSec >= s.start && clampedSec < s.end) || HIIT_SEGMENTS[HIIT_SEGMENTS.length - 1];
+          const rem = Math.max(0, seg.end - clampedSec);
+
+          hiitPhaseName.textContent = `${seg.name} (${formatTime(seg.end - seg.start)})`;
+          hiitPhaseName.className = seg.level >= 18
+            ? 'text-base font-extrabold text-rose-400'
+            : 'text-base font-extrabold text-emerald-400';
+          hiitCountdown.textContent = formatTime(rem);
+          hiitTargetLevelText.textContent = `L${seg.level}`;
+          hiitBar.style.width = `${Math.min(100, (elapsed / HIIT_TOTAL_SEC) * 100).toFixed(1)}%`;
+
+          if (state.running && state.targetResistance !== seg.level) {
+            setTargetResistance(seg.level);
+          }
+        }
+      }
+
+      function setWorkoutMode(mode) {
+        state.workoutMode = mode;
+        const activeCls = 'py-2 px-2 rounded-lg text-xs font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        const idleCls = 'py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white';
+
+        modeManualBtn.className = mode === 'manual' ? activeCls : idleCls;
+        modeAlpeBtn.className = mode === 'alpe' ? activeCls : idleCls;
+        modeHiitBtn.className = mode === 'hiit' ? activeCls : idleCls;
+
+        manualControlPanel.classList.toggle('hidden', mode !== 'manual');
+        alpeRoutePanel.classList.toggle('hidden', mode !== 'alpe');
+        hiitPanel.classList.toggle('hidden', mode !== 'hiit');
+
+        evaluateWorkoutProfile();
+      }
+
+      // ============================================================
+      // FTMS 0x2AD2 INDOOR BIKE DATA PARSER
+      // ============================================================
+      function parseIndoorBikeData(dataView) {
+        const result = { flags: 0 };
+        if (dataView.byteLength < 2) return result;
+        let offset = 0;
+        const flags = dataView.getUint16(offset, true);
+        offset += 2;
+        result.flags = flags;
+
+        // Bit 0: More Data (0 = Instantaneous Speed present)
+        if ((flags & 0x0001) === 0 && offset + 2 <= dataView.byteLength) {
+          result.speedKmh = dataView.getUint16(offset, true) / 100;
+          offset += 2;
+        }
+        // Bit 1: Average Speed present
+        if ((flags & 0x0002) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.avgSpeedKmh = dataView.getUint16(offset, true) / 100;
+          offset += 2;
+        }
+        // Bit 2: Instantaneous Cadence present
+        if ((flags & 0x0004) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.cadenceRpm = dataView.getUint16(offset, true) / 2;
+          offset += 2;
+        }
+        // Bit 3: Average Cadence present
+        if ((flags & 0x0008) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.avgCadenceRpm = dataView.getUint16(offset, true) / 2;
+          offset += 2;
+        }
+        // Bit 4: Total Distance present (uint24 meters)
+        if ((flags & 0x0010) !== 0 && offset + 3 <= dataView.byteLength) {
+          result.distanceMeters =
+            dataView.getUint8(offset) |
+            (dataView.getUint8(offset + 1) << 8) |
+            (dataView.getUint8(offset + 2) << 16);
+          offset += 3;
+        }
+        // Bit 5: Resistance Level present (sint16)
+        if ((flags & 0x0020) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.resistanceLevel = dataView.getInt16(offset, true);
+          offset += 2;
+        }
+        // Bit 6: Instantaneous Power present (sint16 watts)
+        if ((flags & 0x0040) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.powerWatts = dataView.getInt16(offset, true);
+          offset += 2;
+        }
+        // Bit 7: Average Power present (sint16 watts)
+        if ((flags & 0x0080) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.avgPowerWatts = dataView.getInt16(offset, true);
+          offset += 2;
+        }
+        // Bit 8: Expended Energy present (uint16 kcal + uint16 kcal/hr + uint8 kcal/min)
+        if ((flags & 0x0100) !== 0 && offset + 5 <= dataView.byteLength) {
+          const total = dataView.getUint16(offset, true);
+          const perHr = dataView.getUint16(offset + 2, true);
+          if (total !== 0xFFFF) result.totalCalories = total;
+          if (perHr !== 0xFFFF) result.energyPerHour = perHr;
+          offset += 5;
+        }
+        // Bit 9: Heart Rate present (uint8 bpm)
+        if ((flags & 0x0200) !== 0 && offset + 1 <= dataView.byteLength) {
+          result.heartRate = dataView.getUint8(offset);
+          offset += 1;
+        }
+        // Bit 10: Metabolic Equivalent present (uint8 * 0.1)
+        if ((flags & 0x0400) !== 0 && offset + 1 <= dataView.byteLength) {
+          result.met = dataView.getUint8(offset) / 10;
+          offset += 1;
+        }
+        // Bit 11: Elapsed Time present (uint16 seconds)
+        if ((flags & 0x0800) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.elapsedSec = dataView.getUint16(offset, true);
+          offset += 2;
+        }
+        // Bit 12: Remaining Time present (uint16 seconds)
+        if ((flags & 0x1000) !== 0 && offset + 2 <= dataView.byteLength) {
+          result.remainingSec = dataView.getUint16(offset, true);
+          offset += 2;
+        }
+        return result;
+      }
+
+      function applyBikePacket(dataView, source = 'BLE') {
+        const bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength);
+        const parsed = parseIndoorBikeData(dataView);
+        const now = Date.now();
+
+        if (parsed.speedKmh !== undefined) {
+          state.speedKmh = parsed.speedKmh;
+          if (parsed.speedKmh > state.maxSpeedKmh) state.maxSpeedKmh = parsed.speedKmh;
+          if (state.running && parsed.speedKmh > 0) {
+            state.speedSampleSum += parsed.speedKmh;
+            state.speedSampleCount++;
+          }
+          if (autoStartCheckbox.checked && !state.running && parsed.speedKmh > 0.5) {
+            startTimer();
+          }
+        }
+        if (parsed.avgSpeedKmh !== undefined) state.avgSpeedKmhFromBike = parsed.avgSpeedKmh;
+        if (parsed.cadenceRpm !== undefined) {
+          state.cadenceRpm = parsed.cadenceRpm;
+          if (state.running && parsed.cadenceRpm > 0) {
+            state.cadenceSampleSum += parsed.cadenceRpm;
+            state.cadenceSampleCount++;
+          }
+        }
+        if (parsed.avgCadenceRpm !== undefined) state.avgCadenceFromBike = parsed.avgCadenceRpm;
+
+        if (parsed.distanceMeters !== undefined) {
+          state.bikeReportsDistance = true;
+          state.distanceMeters = parsed.distanceMeters;
+        } else if (state.running && state.lastSpeedTimestamp !== null) {
+          const dtSec = (now - state.lastSpeedTimestamp) / 1000;
+          if (dtSec > 0 && dtSec < 5) {
+            state.distanceMeters += (state.speedKmh / 3.6) * dtSec;
+          }
+        }
+        state.lastSpeedTimestamp = now;
+
+        if (parsed.resistanceLevel !== undefined) state.resistanceLevel = parsed.resistanceLevel;
+        if (parsed.powerWatts !== undefined) state.powerWatts = parsed.powerWatts;
+        if (parsed.avgPowerWatts !== undefined) state.avgPowerFromBike = parsed.avgPowerWatts;
+        if (parsed.totalCalories !== undefined) state.totalCalories = parsed.totalCalories;
+        if (parsed.energyPerHour !== undefined) state.energyPerHour = parsed.energyPerHour;
+        if (parsed.heartRate !== undefined) state.heartRate = parsed.heartRate;
+        if (parsed.met !== undefined) state.met = parsed.met;
+        if (parsed.elapsedSec !== undefined) state.bikeElapsedSec = parsed.elapsedSec;
+        if (parsed.remainingSec !== undefined) state.remainingSec = parsed.remainingSec;
+
+        lastFlagsSummary.textContent = `Flags: 0x${parsed.flags.toString(16).padStart(4, '0').toUpperCase()} | Len: ${bytes.length}B | Src: ${source}`;
+        appendDebug(`RX 0x2AD2 (${source}): ${bytesToHex(bytes)}`);
+
+        evaluateWorkoutProfile();
+        updateDashboardUI();
+      }
+
+      // ============================================================
+      // WEB BLUETOOTH CONNECTION
+      // ============================================================
+      async function connectBluetooth() {
+        if (state.connected && state.device) {
+          try {
+            state.device.gatt.disconnect();
+          } catch (e) {
+            console.warn(e);
+          }
+          return;
+        }
+        if (!navigator.bluetooth) {
+          showToast('Web Bluetooth not supported in this browser.', 'err');
+          return;
+        }
+        if (state.demoMode) stopDemoMode();
+
+        try {
+          setConnectionUI('connecting');
+          const options = acceptAllCheckbox.checked
+            ? {
+                acceptAllDevices: true,
+                optionalServices: [FTMS_SERVICE_UUID, CSC_SERVICE_UUID, HR_SERVICE_UUID, BATTERY_SERVICE_UUID]
+              }
+            : {
+                filters: [{ services: [FTMS_SERVICE_UUID] }],
+                optionalServices: [FTMS_SERVICE_UUID, CSC_SERVICE_UUID, HR_SERVICE_UUID, BATTERY_SERVICE_UUID]
+              };
+
+          const device = await navigator.bluetooth.requestDevice(options);
+          state.device = device;
+          device.addEventListener('gattserverdisconnected', onDisconnected);
+
+          const server = await device.gatt.connect();
+          state.server = server;
+
+          const ftmsService = await server.getPrimaryService(FTMS_SERVICE_UUID);
+          const bikeChar = await ftmsService.getCharacteristic(INDOOR_BIKE_DATA_UUID);
+          state.bikeChar = bikeChar;
+
+          await bikeChar.startNotifications();
+          bikeChar.addEventListener('characteristicvaluechanged', (ev) => {
+            applyBikePacket(ev.target.value, 'BLE');
+          });
+
+          // Discover FTMS Control Point (0x2AD9) for two-way resistance control
+          try {
+            const cpChar = await ftmsService.getCharacteristic(FTMS_CONTROL_POINT_UUID);
+            state.controlPointChar = cpChar;
+            if (cpChar.properties.indicate || cpChar.properties.notify) {
+              await cpChar.startNotifications();
+              cpChar.addEventListener('characteristicvaluechanged', (ev) => {
+                const dv = ev.target.value;
+                const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+                appendDebug(`RX 0x2AD9 Response: ${bytesToHex(bytes)}`, true);
+              });
+            }
+            await initControlPoint();
+            appendDebug('Discovered 0x2AD9 Control Point & sent Request Control (0x00) + Start (0x07).', true);
+          } catch (cpErr) {
+            state.controlPointChar = null;
+            cpStatusBadge.textContent = '0x2AD9: Unavailable';
+            appendDebug(`0x2AD9 Control Point not available: ${cpErr.message}`);
+          }
+
+          state.connected = true;
+          setConnectionUI('connected', device.name || 'SPORT02-084C');
+          showToast(`Connected to ${device.name || 'Bike'}!`);
+          appendDebug('Subscribed to FTMS 0x2AD2 Indoor Bike Data notifications.', true);
+
+          // Optional battery service
+          try {
+            const batSvc = await server.getPrimaryService(BATTERY_SERVICE_UUID);
+            const batChar = await batSvc.getCharacteristic(BATTERY_LEVEL_UUID);
+            const batVal = await batChar.readValue();
+            const pct = batVal.getUint8(0);
+            batteryDisplay.textContent = `• ${pct}%`;
+            batteryDisplay.classList.remove('hidden');
+          } catch (_) {
+            batteryDisplay.classList.add('hidden');
+          }
+        } catch (err) {
+          setConnectionUI('disconnected');
+          if (err.name !== 'NotFoundError') {
+            showToast(`BLE Error: ${err.message}`, 'err');
+            appendDebug(`Connection error: ${err.message}`, true);
+          }
+        }
+      }
+
+      function onDisconnected() {
+        autoSaveRide('disconnect');
+        state.connected = false;
+        state.server = null;
+        state.bikeChar = null;
+        state.controlPointChar = null;
+        state.controlReady = false;
+        setConnectionUI('disconnected');
+        showToast('Bike disconnected.', 'warn');
+        appendDebug('GATT server disconnected.', true);
+      }
+
+      // ============================================================
+      // DEMO / SIMULATED RIDE MODE
+      // ============================================================
+      function toggleDemoMode() {
+        if (state.demoMode) {
+          stopDemoMode();
+        } else {
+          startDemoMode();
+        }
+      }
+
+      function startDemoMode() {
+        if (state.connected && state.device) {
+          state.device.gatt.disconnect();
+        }
+        state.demoMode = true;
+        demoBtn.textContent = 'Stop Demo Mode';
+        demoBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 transition-colors';
+        setConnectionUI('connected', 'DEMO-SPORT02');
+        cpStatusBadge.textContent = '0x2AD9: Simulated';
+        cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+        showToast('Demo Mode started! Simulating FTMS 0x2AD2 & 0x2AD9.');
+        appendDebug('Demo Mode started (simulating standard 0x2AD2 packets & 0x2AD9 control).', true);
+
+        if (!state.running) startTimer();
+
+        let tick = 0;
+        let simDist = state.distanceMeters;
+        let simKcal = state.totalCalories;
+
+        state.demoInterval = setInterval(() => {
+          tick++;
+          // Build a realistic little-endian 0x2AD2 packet
+          const flags = 0x0004 | 0x0010 | 0x0020 | 0x0040 | 0x0100 | 0x0200 | 0x0800;
+          const buf = new ArrayBuffer(2 + 2 + 2 + 3 + 2 + 2 + 5 + 1 + 2);
+          const dv = new DataView(buf);
+          let o = 0;
+          dv.setUint16(o, flags, true); o += 2;
+
+          // Keep speed brisk in demo mode so Alpe d'Huez climb progress is easy to observe
+          const res = state.targetResistance;
+          const speedKmh = Math.max(14, 34 - res * 0.35 + Math.sin(tick / 6) * 2.5);
+          const cadence = Math.round(78 + Math.sin(tick / 5) * 8);
+          // Accelerate simulated distance slightly when on Alpe d'Huez so user can watch climb elevation
+          const distStepM = state.workoutMode === 'alpe' ? (speedKmh / 3.6) * 18 : (speedKmh / 3.6);
+          simDist += distStepM;
+          const watts = Math.round(95 + res * 7.5 + Math.sin(tick / 6) * 12);
+          simKcal += watts * 0.00095;
+          const hr = Math.round(128 + res * 1.4 + Math.sin(tick / 10) * 6);
+
+          dv.setUint16(o, Math.round(speedKmh * 100), true); o += 2;
+          dv.setUint16(o, cadence * 2, true); o += 2;
+          const dInt = Math.round(simDist);
+          dv.setUint8(o, dInt & 0xFF);
+          dv.setUint8(o + 1, (dInt >> 8) & 0xFF);
+          dv.setUint8(o + 2, (dInt >> 16) & 0xFF); o += 3;
+          dv.setInt16(o, res, true); o += 2;
+          dv.setInt16(o, watts, true); o += 2;
+          dv.setUint16(o, Math.round(simKcal), true);
+          dv.setUint16(o + 2, 460, true);
+          dv.setUint8(o + 4, 8); o += 5;
+          dv.setUint8(o, hr); o += 1;
+          dv.setUint16(o, state.localElapsedSec, true);
+
+          applyBikePacket(dv, 'SIM');
+        }, 1000);
+      }
+
+      function stopDemoMode() {
+        autoSaveRide('demo-stop');
+        state.demoMode = false;
+        clearInterval(state.demoInterval);
+        state.demoInterval = null;
+        demoBtn.textContent = 'Start Demo Mode';
+        demoBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition-colors';
+        if (!state.connected) setConnectionUI('disconnected');
+        appendDebug('Demo Mode stopped.', true);
+      }
+
+      // ============================================================
+      // TIMER & CONTROLS
+      // ============================================================
+      function startTimer() {
+        if (state.running) return;
+        state.running = true;
+        // Re-arm auto-save when actively riding if a new session starts
+        if (state.localElapsedSec === 0 && state.distanceMeters === 0) {
+          state.sessionSaved = false;
+          updateAutoSaveBadge(false);
+        }
+        startPauseBtn.textContent = 'Pause';
+        startPauseBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 active:scale-95 transition-all min-w-[100px]';
+        timerStateDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+
+        evaluateWorkoutProfile();
+
+        state.timerInterval = setInterval(() => {
+          state.localElapsedSec += 1;
+          evaluateWorkoutProfile();
+          pushChartSample();
+          updateDashboardUI();
+        }, 1000);
+      }
+
+      function pauseTimer() {
+        state.running = false;
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+        state.lastSpeedTimestamp = null;
+        startPauseBtn.textContent = 'Resume';
+        startPauseBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95 transition-all min-w-[100px]';
+        timerStateDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      }
+
+      function resetRide() {
+        autoSaveRide('finish');
+        pauseTimer();
+        state.sessionSaved = false;
+        updateAutoSaveBadge(false);
+        state.localElapsedSec = 0;
+        state.bikeElapsedSec = null;
+        state.remainingSec = null;
+        state.speedKmh = 0;
+        state.avgSpeedKmhFromBike = null;
+        state.cadenceRpm = 0;
+        state.avgCadenceFromBike = null;
+        state.distanceMeters = 0;
+        state.bikeReportsDistance = false;
+        state.resistanceLevel = null;
+        state.powerWatts = null;
+        state.avgPowerFromBike = null;
+        state.totalCalories = 0;
+        state.energyPerHour = null;
+        state.heartRate = null;
+        state.met = null;
+        state.maxSpeedKmh = 0;
+        state.speedSampleSum = 0;
+        state.speedSampleCount = 0;
+        state.cadenceSampleSum = 0;
+        state.cadenceSampleCount = 0;
+        state.chartData = [];
+        startPauseBtn.textContent = 'Start';
+        timerStateDot.className = 'w-2 h-2 rounded-full bg-slate-600';
+        evaluateWorkoutProfile();
+        updateDashboardUI();
+        drawChart();
+      }
+
+      // ============================================================
+      // DASHBOARD UI UPDATES
+      // ============================================================
+      function updateDashboardUI() {
+        const elapsed = state.bikeElapsedSec !== null && state.bikeElapsedSec > 0
+          ? state.bikeElapsedSec
+          : state.localElapsedSec;
+        valTime.textContent = formatTime(elapsed);
+        timeSourceLabel.textContent = state.bikeElapsedSec !== null ? 'Bike clock' : 'Local timer';
+
+        if (state.remainingSec !== null) {
+          valTimeRemaining.textContent = `Rem: ${formatTime(state.remainingSec)}`;
+          valTimeRemaining.classList.remove('hidden');
+        } else {
+          valTimeRemaining.classList.add('hidden');
+        }
+
+        const isMi = state.unit === 'mi';
+        unitDistLabel.textContent = isMi ? 'MI' : 'KM';
+        unitSpeedLabel.textContent = isMi ? 'MPH' : 'KM/H';
+        document.querySelectorAll('.unitSpeedInline').forEach(node => {
+          node.textContent = isMi ? 'mph' : 'km/h';
+        });
+
+        valDistance.textContent = convertDistance(state.distanceMeters).toFixed(2);
+        distSourceBadge.textContent = state.bikeReportsDistance ? 'Bike 0x2AD2' : (state.distanceMeters > 0 ? 'Integrated' : 'Waiting');
+
+        const avgSpdKmh = state.avgSpeedKmhFromBike !== null
+          ? state.avgSpeedKmhFromBike
+          : (state.speedSampleCount > 0 ? state.speedSampleSum / state.speedSampleCount : 0);
+        valSpeed.textContent = convertSpeed(state.speedKmh).toFixed(1);
+        valAvgSpeed.textContent = convertSpeed(avgSpdKmh).toFixed(1);
+        valMaxSpeed.textContent = convertSpeed(state.maxSpeedKmh).toFixed(1);
+
+        const avgCad = state.avgCadenceFromBike !== null
+          ? state.avgCadenceFromBike
+          : (state.cadenceSampleCount > 0 ? state.cadenceSampleSum / state.cadenceSampleCount : 0);
+        valCadence.textContent = Math.round(state.cadenceRpm);
+        valAvgCadence.textContent = Math.round(avgCad);
+
+        valResistance.textContent = state.resistanceLevel !== null ? state.resistanceLevel : '--';
+        valPower.textContent = state.powerWatts !== null ? state.powerWatts : '--';
+        valAvgPower.textContent = state.avgPowerFromBike !== null ? state.avgPowerFromBike : '--';
+        valCalories.textContent = Math.round(state.totalCalories);
+        valEnergyRate.textContent = state.energyPerHour !== null ? `${state.energyPerHour} kcal/h` : '-- kcal/h';
+        valHeartRate.textContent = state.heartRate !== null ? state.heartRate : '--';
+        valMet.textContent = state.met !== null ? `MET: ${state.met.toFixed(1)}` : 'MET: --';
+      }
+
+      // ============================================================
+      // LIVE TELEMETRY CHART
+      // ============================================================
+      function pushChartSample() {
+        state.chartData.push({
+          speed: convertSpeed(state.speedKmh),
+          cadence: state.cadenceRpm
+        });
+        if (state.chartData.length > MAX_CHART_POINTS) {
+          state.chartData.shift();
+        }
+        drawChart();
+      }
+
+      function resizeCanvas() {
+        const rect = telemetryChart.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        telemetryChart.width = Math.max(1, Math.floor(rect.width * dpr));
+        telemetryChart.height = Math.max(1, Math.floor(rect.height * dpr));
+        chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawChart();
+      }
+
+      function drawChart() {
+        const w = telemetryChart.parentElement.clientWidth || 300;
+        const h = telemetryChart.parentElement.clientHeight || 180;
+        chartCtx.clearRect(0, 0, w, h);
+
+        // Background grid lines
+        chartCtx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        chartCtx.lineWidth = 1;
+        for (let i = 1; i <= 4; i++) {
+          const y = (h / 5) * i;
+          chartCtx.beginPath();
+          chartCtx.moveTo(0, y);
+          chartCtx.lineTo(w, y);
+          chartCtx.stroke();
+        }
+
+        if (state.chartData.length < 2) return;
+
+        const maxSpd = Math.max(25, ...state.chartData.map(d => d.speed));
+        const maxCad = Math.max(100, ...state.chartData.map(d => d.cadence));
+        const stepX = w / (MAX_CHART_POINTS - 1);
+        const startOffset = Math.max(0, MAX_CHART_POINTS - state.chartData.length);
+
+        const plotLine = (key, maxVal, color) => {
+          chartCtx.strokeStyle = color;
+          chartCtx.lineWidth = 2.2;
+          chartCtx.lineJoin = 'round';
+          chartCtx.beginPath();
+          state.chartData.forEach((pt, idx) => {
+            const x = (startOffset + idx) * stepX;
+            const y = h - 10 - (pt[key] / maxVal) * (h - 20);
+            if (idx === 0) chartCtx.moveTo(x, y);
+            else chartCtx.lineTo(x, y);
+          });
+          chartCtx.stroke();
+        };
+
+        plotLine('speed', maxSpd, '#22d3ee');
+        plotLine('cadence', maxCad, '#34d399');
+      }
+
+      // ============================================================
+      // RIDE HISTORY & CSV EXPORT
+      // ============================================================
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function saveHistory(list) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      }
+
+      function autoSaveRide(reason = '') {
+        if (state.sessionSaved) return false;
+
+        const durationSec = state.bikeElapsedSec !== null && state.bikeElapsedSec > 0
+          ? state.bikeElapsedSec
+          : state.localElapsedSec;
+        const distUnits = convertDistance(state.distanceMeters);
+
+        // Save if elapsed time >= 10s OR distance > 0.01 (mi or km)
+        if (durationSec < 10 && distUnits <= 0.01) {
+          return false;
+        }
+
+        const avgSpdKmh = state.avgSpeedKmhFromBike !== null
+          ? state.avgSpeedKmhFromBike
+          : (state.speedSampleCount > 0 ? state.speedSampleSum / state.speedSampleCount : 0);
+        const avgCad = state.avgCadenceFromBike !== null
+          ? state.avgCadenceFromBike
+          : (state.cadenceSampleCount > 0 ? state.cadenceSampleSum / state.cadenceSampleCount : 0);
+
+        const ride = {
+          id: Date.now(),
+          date: new Date().toISOString(),
+          durationSec,
+          distanceMeters: Math.round(state.distanceMeters),
+          avgSpeedKmh: Number(avgSpdKmh.toFixed(2)),
+          maxSpeedKmh: Number(state.maxSpeedKmh.toFixed(2)),
+          avgCadence: Math.round(avgCad),
+          calories: Math.round(state.totalCalories)
+        };
+
+        const list = loadHistory();
+        list.unshift(ride);
+        saveHistory(list);
+        state.sessionSaved = true;
+        updateAutoSaveBadge(true);
+        renderHistory();
+        showToast('Ride auto-saved to history');
+        appendDebug(`Ride auto-saved (${reason || 'trigger'}): ${formatTime(durationSec)}, ${ride.distanceMeters}m`, true);
+        return true;
+      }
+
+      function deleteRide(id) {
+        const list = loadHistory().filter(r => r.id !== id);
+        saveHistory(list);
+        renderHistory();
+        showToast('Ride deleted.');
+      }
+
+      function renderHistory() {
+        const list = loadHistory();
+        historyList.innerHTML = '';
+        if (list.length === 0) {
+          historyEmpty.classList.remove('hidden');
+          return;
+        }
+        historyEmpty.classList.add('hidden');
+
+        list.forEach(ride => {
+          const card = document.createElement('div');
+          card.className = 'rounded-xl bg-slate-900/80 border border-slate-800 p-3.5 flex items-center justify-between gap-3';
+          const dateStr = new Date(ride.date).toLocaleString([], {
+            month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+          });
+          const dist = convertDistance(ride.distanceMeters).toFixed(2);
+          const avgSpd = convertSpeed(ride.avgSpeedKmh).toFixed(1);
+          const maxSpd = convertSpeed(ride.maxSpeedKmh).toFixed(1);
+          const uDist = state.unit === 'mi' ? 'mi' : 'km';
+          const uSpd = state.unit === 'mi' ? 'mph' : 'km/h';
+
+          card.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-slate-300">${dateStr}</div>
+              <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
+                <span><strong class="text-white">${formatTime(ride.durationSec)}</strong> time</span>
+                <span><strong class="text-emerald-400">${dist}</strong> ${uDist}</span>
+                <span><strong class="text-cyan-400">${avgSpd}</strong> avg / ${maxSpd} max ${uSpd}</span>
+                <span><strong class="text-slate-200">${ride.avgCadence}</strong> rpm</span>
+                <span><strong class="text-orange-400">${ride.calories}</strong> kcal</span>
+              </div>
+            </div>
+            <button data-id="${ride.id}" type="button" class="delete-ride-btn shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 active:scale-95 text-rose-300 border border-rose-500/30 transition-all">
+              Delete
+            </button>
+          `;
+          card.querySelector('.delete-ride-btn').addEventListener('click', () => deleteRide(ride.id));
+          historyList.appendChild(card);
+        });
+      }
+
+      function exportCsv() {
+        const list = loadHistory();
+        if (list.length === 0) {
+          showToast('No rides to export yet.', 'warn');
+          return;
+        }
+        const headers = ['Date', 'Duration (sec)', 'Distance (m)', 'Avg Speed (km/h)', 'Max Speed (km/h)', 'Avg Cadence (rpm)', 'Calories (kcal)'];
+        const rows = list.map(r => [
+          `"${r.date}"`, r.durationSec, r.distanceMeters, r.avgSpeedKmh, r.maxSpeedKmh, r.avgCadence, r.calories
+        ].join(','));
+        const csv = [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ridetrack_ftms_history_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('CSV exported!');
+      }
+
+      // ============================================================
+      // EVENT LISTENERS & INIT
+      // ============================================================
+      connectBtn.addEventListener('click', connectBluetooth);
+      demoBtn.addEventListener('click', toggleDemoMode);
+      startPauseBtn.addEventListener('click', () => state.running ? pauseTimer() : startTimer());
+      resetBtn.addEventListener('click', resetRide);
+      exportCsvBtn.addEventListener('click', exportCsv);
+
+      // Resistance & Workout Control Listeners
+      reinitControlBtn.addEventListener('click', async () => {
+        await initControlPoint();
+        await setTargetResistance(state.targetResistance, true);
+        showToast('Sent FTMS Control Init (0x00 + 0x07)');
+      });
+
+      resMinusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance - 1, true));
+      resPlusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance + 1, true));
+      resSlider.addEventListener('input', (e) => {
+        targetResDisplay.textContent = e.target.value;
+      });
+      resSlider.addEventListener('change', (e) => {
+        setTargetResistance(Number(e.target.value), true);
+      });
+      document.querySelectorAll('.res-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => setTargetResistance(Number(btn.dataset.preset), true));
+      });
+
+      modeManualBtn.addEventListener('click', () => setWorkoutMode('manual'));
+      modeAlpeBtn.addEventListener('click', () => setWorkoutMode('alpe'));
+      modeHiitBtn.addEventListener('click', () => setWorkoutMode('hiit'));
+
+      // Auto-save on page backgrounding or close
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          autoSaveRide('background');
+        }
+      });
+      window.addEventListener('beforeunload', () => {
+        autoSaveRide('unload');
+      });
+
+      unitMiBtn.addEventListener('click', () => {
+        state.unit = 'mi';
+        unitMiBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors bg-emerald-500/20 text-emerald-300';
+        unitKmBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors text-slate-400 hover:text-white';
+        evaluateWorkoutProfile();
+        updateDashboardUI();
+        renderHistory();
+        drawChart();
+      });
+
+      unitKmBtn.addEventListener('click', () => {
+        state.unit = 'km';
+        unitKmBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors bg-emerald-500/20 text-emerald-300';
+        unitMiBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors text-slate-400 hover:text-white';
+        evaluateWorkoutProfile();
+        updateDashboardUI();
+        renderHistory();
+        drawChart();
+      });
+
+      debugToggleBtn.addEventListener('click', () => {
+        const isHidden = debugPanel.classList.toggle('hidden');
+        debugChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+
+      clearDebugBtn.addEventListener('click', () => {
+        debugLog.innerHTML = '';
+        appendDebug('Log cleared.');
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      window.addEventListener('load', () => {
+        if (!navigator.bluetooth) {
+          bleWarning.classList.remove('hidden');
+        }
+        initAlpeSvg();
+        evaluateWorkoutProfile();
+        updateDashboardUI();
+        renderHistory();
+        resizeCanvas();
+      });
+    })();
+  </script>
+</body>
+</html>
