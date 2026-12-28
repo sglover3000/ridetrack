@@ -1085,7 +1085,20 @@
         }
         state.lastSpeedTimestamp = now;
 
-        if (parsed.resistanceLevel !== undefined) state.resistanceLevel = parsed.resistanceLevel;
+        if (parsed.resistanceLevel !== undefined) {
+          const prevRes = state.resistanceLevel;
+          state.resistanceLevel = parsed.resistanceLevel;
+          // Auto-sync the manual target slider/display to the bike's reported resistance
+          // when the bike changes resistance externally (or on initial connect).
+          if (state.workoutMode === 'manual' && parsed.resistanceLevel !== prevRes) {
+            const minL = state.resistanceRange.min || 1;
+            const maxL = state.resistanceRange.max || 32;
+            const synced = Math.max(minL, Math.min(maxL, Math.round(parsed.resistanceLevel)));
+            state.targetResistance = synced;
+            targetResDisplay.textContent = synced;
+            resSlider.value = synced;
+          }
+        }
         if (parsed.powerWatts !== undefined) state.powerWatts = parsed.powerWatts;
         if (parsed.avgPowerWatts !== undefined) state.avgPowerFromBike = parsed.avgPowerWatts;
         if (parsed.totalCalories !== undefined) state.totalCalories = parsed.totalCalories;
@@ -1096,9 +1109,9 @@
         if (parsed.remainingSec !== undefined) state.remainingSec = parsed.remainingSec;
 
         // Fallback: if Bit 5 (0x0020) was NOT set or resistance is still null, log once so user can spot custom layout
-        if (parsed.resistanceLevel === undefined && (flags & 0x0020) === 0 && bytes.length >= 6 && state.resistanceLevel === null) {
+        if (parsed.resistanceLevel === undefined && (parsed.flags & 0x0020) === 0 && bytes.length >= 6 && state.resistanceLevel === null) {
           if (state.speedSampleCount % 25 === 1) {
-            appendDebug(`Note: 0x2AD2 flags 0x${flags.toString(16).padStart(4, '0')} omit Bit 5 (Resistance). Check console display vs hex.`);
+            appendDebug(`Note: 0x2AD2 flags 0x${parsed.flags.toString(16).padStart(4, '0')} omit Bit 5 (Resistance). Check console display vs hex.`);
           }
         }
 
@@ -1194,7 +1207,16 @@
               if (bytes.length >= 2 && bytes[0] === 0x08) {
                 // 0x08 = Target Resistance Level Changed
                 const lvl = bytes.length >= 3 ? (bytes[1] | (bytes[2] << 8)) : bytes[1];
-                state.resistanceLevel = lvl > 100 ? Math.round(lvl / 10) : lvl;
+                const normalized = lvl > 100 ? Math.round(lvl / 10) : lvl;
+                state.resistanceLevel = normalized;
+                if (state.workoutMode === 'manual') {
+                  const minL = state.resistanceRange.min || 1;
+                  const maxL = state.resistanceRange.max || 32;
+                  const synced = Math.max(minL, Math.min(maxL, Math.round(normalized)));
+                  state.targetResistance = synced;
+                  targetResDisplay.textContent = synced;
+                  resSlider.value = synced;
+                }
                 updateDashboardUI();
               }
             });
@@ -1211,10 +1233,14 @@
                 const minR = rdv.getInt16(0, true);
                 const maxR = rdv.getInt16(2, true);
                 const incR = rdv.getInt16(4, true);
-                state.resistanceRange = { min: minR, max: maxR, step: incR || 1 };
-                resSlider.min = minR;
-                resSlider.max = maxR;
-                appendDebug(`0x2AD6 Resistance Range: min=${minR}, max=${maxR}, step=${incR}`, true);
+                if (maxR > minR) {
+                  state.resistanceRange = { min: minR, max: maxR, step: incR || 1 };
+                  resSlider.min = minR;
+                  resSlider.max = maxR;
+                  appendDebug(`0x2AD6 Resistance Range: min=${minR}, max=${maxR}, step=${incR}`, true);
+                } else {
+                  appendDebug(`0x2AD6 returned invalid range (min=${minR}, max=${maxR}, step=${incR}); keeping default 1-32.`, true);
+                }
               }
             } catch (_) {
               // Optional characteristic
