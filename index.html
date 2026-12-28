@@ -75,7 +75,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">RideTrack <span class="text-emerald-400">FTMS</span></h1>
-            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.3</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.4</span>
             <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
               <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
               <span id="statusText">Disconnected</span>
@@ -845,16 +845,11 @@
           updateDashboardUI();
         }
 
-        // Opcode 0x04: Set Target Resistance Level
-        // Note: FTMS spec defines Target Resistance Level as uint8 (0.1 resolution) or sint16 on some firmwares.
-        // We support 1-byte raw (1-32) and 2-byte x10 scaled; if 0x2AD9 rejects 0x04 before init, re-init once.
-        let payload;
-        if (resScaleCheckbox.checked) {
-          const scaled = clamped * 10;
-          payload = new Uint8Array([0x04, scaled & 0xff, (scaled >> 8) & 0xff]);
-        } else {
-          payload = new Uint8Array([0x04, clamped]);
-        }
+        // Opcode 0x04 takes a signed 16-bit target resistance value.
+        const payload = new Uint8Array(3);
+        const payloadView = new DataView(payload.buffer);
+        payload[0] = 0x04;
+        payloadView.setInt16(1, clamped * (resScaleCheckbox.checked ? 10 : 1), true);
 
         let sent = await writeControlPoint(payload, `Target L${clamped}`);
         if (!sent && !state.demoMode && state.controlPointChar) {
@@ -1205,15 +1200,14 @@
               const dv = ev.target.value;
               const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
               appendDebug(`RX 0x2ADA Status: ${bytesToHex(bytes)}`, true);
-              if (bytes.length >= 2 && bytes[0] === 0x08) {
-                // 0x08 = Target Resistance Level Changed
-                const lvl = bytes.length >= 3 ? (bytes[1] | (bytes[2] << 8)) : bytes[1];
-                const normalized = lvl > 100 ? Math.round(lvl / 10) : lvl;
-                state.resistanceLevel = normalized;
+              if (bytes.length >= 3 && bytes[0] === 0x07) {
+                // 0x07 = Target Resistance Level Changed
+                const lvl = dv.getInt16(1, true);
+                state.resistanceLevel = lvl;
                 if (state.workoutMode === 'manual') {
                   const minL = state.resistanceRange.min || 1;
                   const maxL = state.resistanceRange.max || 32;
-                  const synced = Math.max(minL, Math.min(maxL, Math.round(normalized)));
+                  const synced = Math.max(minL, Math.min(maxL, Math.round(lvl)));
                   state.targetResistance = synced;
                   targetResDisplay.textContent = synced;
                   resSlider.value = synced;
