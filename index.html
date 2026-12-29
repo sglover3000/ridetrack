@@ -75,7 +75,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">RideTrack <span class="text-emerald-400">FTMS</span></h1>
-            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.4</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.5</span>
             <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
               <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
               <span id="statusText">Disconnected</span>
@@ -444,7 +444,10 @@
       <div id="debugPanel" class="hidden border-t border-slate-800/90 p-4 space-y-3 bg-[#0b101b]">
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div id="lastFlagsSummary" class="text-xs font-mono text-emerald-400 break-all">Flags: waiting for packet...</div>
-          <button id="clearDebugBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Clear Log</button>
+          <div class="flex items-center gap-2">
+            <button id="saveDebugBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30">Save Log</button>
+            <button id="clearDebugBtn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300">Clear Log</button>
+          </div>
         </div>
         <div id="debugLog" class="h-44 overflow-y-auto font-mono text-[11px] leading-relaxed text-slate-300 space-y-1 bg-slate-950/70 p-3 rounded-xl border border-slate-800/80">
           <div class="text-slate-500">Ready. Connect to SPORT02-084C or start Demo Mode to inspect incoming packets.</div>
@@ -651,7 +654,11 @@
       const debugPanel = el('debugPanel');
       const lastFlagsSummary = el('lastFlagsSummary');
       const debugLog = el('debugLog');
+      const saveDebugBtn = el('saveDebugBtn');
       const clearDebugBtn = el('clearDebugBtn');
+
+      const debugHistory = [];
+      const MAX_DEBUG_LINES = 500;
 
       const telemetryChart = el('telemetryChart');
       const chartCtx = telemetryChart.getContext('2d');
@@ -689,15 +696,37 @@
       }
 
       function appendDebug(text, isHighlight = false) {
-        const row = document.createElement('div');
         const ts = new Date().toLocaleTimeString([], { hour12: false });
+        const line = `[${ts}] ${text}`;
+        debugHistory.push(line);
+        if (debugHistory.length > MAX_DEBUG_LINES) {
+          debugHistory.shift();
+        }
+        const row = document.createElement('div');
         row.className = isHighlight ? 'text-cyan-300' : 'text-slate-300';
-        row.textContent = `[${ts}] ${text}`;
+        row.textContent = line;
         debugLog.appendChild(row);
-        while (debugLog.children.length > 80) {
+        while (debugLog.children.length > MAX_DEBUG_LINES) {
           debugLog.removeChild(debugLog.firstChild);
         }
         debugLog.scrollTop = debugLog.scrollHeight;
+      }
+
+      function saveDebugLog() {
+        if (debugHistory.length === 0) {
+          showToast('No debug logs to save yet.', 'warn');
+          return;
+        }
+        const blob = new Blob([debugHistory.join('\n')], { type: 'text/plain;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ridetrack_ble_log_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('BLE debug log saved!');
       }
 
       function bytesToHex(uint8Arr) {
@@ -845,11 +874,16 @@
           updateDashboardUI();
         }
 
-        // Opcode 0x04 takes a signed 16-bit target resistance value.
-        const payload = new Uint8Array(3);
-        const payloadView = new DataView(payload.buffer);
-        payload[0] = 0x04;
-        payloadView.setInt16(1, clamped * (resScaleCheckbox.checked ? 10 : 1), true);
+        // Opcode 0x04: Set Target Resistance Level
+        // Note: FTMS spec defines Target Resistance Level as uint8 (0.1 resolution) or sint16 on some firmwares.
+        // We support 1-byte raw (1-32) and 2-byte x10 scaled; if 0x2AD9 rejects 0x04 before init, re-init once.
+        let payload;
+        if (resScaleCheckbox.checked) {
+          const scaled = clamped * 10;
+          payload = new Uint8Array([0x04, scaled & 0xff, (scaled >> 8) & 0xff]);
+        } else {
+          payload = new Uint8Array([0x04, clamped]);
+        }
 
         let sent = await writeControlPoint(payload, `Target L${clamped}`);
         if (!sent && !state.demoMode && state.controlPointChar) {
@@ -1200,14 +1234,15 @@
               const dv = ev.target.value;
               const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
               appendDebug(`RX 0x2ADA Status: ${bytesToHex(bytes)}`, true);
-              if (bytes.length >= 3 && bytes[0] === 0x07) {
-                // 0x07 = Target Resistance Level Changed
-                const lvl = dv.getInt16(1, true);
-                state.resistanceLevel = lvl;
+              if (bytes.length >= 2 && bytes[0] === 0x08) {
+                // 0x08 = Target Resistance Level Changed
+                const lvl = bytes.length >= 3 ? (bytes[1] | (bytes[2] << 8)) : bytes[1];
+                const normalized = lvl > 100 ? Math.round(lvl / 10) : lvl;
+                state.resistanceLevel = normalized;
                 if (state.workoutMode === 'manual') {
                   const minL = state.resistanceRange.min || 1;
                   const maxL = state.resistanceRange.max || 32;
-                  const synced = Math.max(minL, Math.min(maxL, Math.round(lvl)));
+                  const synced = Math.max(minL, Math.min(maxL, Math.round(normalized)));
                   state.targetResistance = synced;
                   targetResDisplay.textContent = synced;
                   resSlider.value = synced;
@@ -1736,7 +1771,10 @@
         debugChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
       });
 
+      saveDebugBtn.addEventListener('click', saveDebugLog);
+
       clearDebugBtn.addEventListener('click', () => {
+        debugHistory.length = 0;
         debugLog.innerHTML = '';
         appendDebug('Log cleared.');
       });
