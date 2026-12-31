@@ -49,6 +49,88 @@
       background: #334155;
       border-radius: 9999px;
     }
+    @keyframes rideCuePulse {
+      from { opacity: 1; transform: scale(1); }
+      to { opacity: 0.28; transform: scale(0.94); }
+    }
+    .ride-cue-digit {
+      animation: rideCuePulse 900ms ease-in-out infinite alternate;
+    }
+    .ride-mode-target-adjusters {
+      display: grid;
+      grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem;
+      align-items: center;
+      justify-items: center;
+    }
+    .ride-mode-target-value {
+      width: 1.9ch;
+      justify-self: center;
+      font-size: clamp(6rem, 34vw, 10rem);
+    }
+    .workout-mode-scroller {
+      display: flex;
+      gap: 0.5rem;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+      scroll-snap-type: x mandatory;
+      -ms-overflow-style: none;
+    }
+    .workout-mode-scroller::-webkit-scrollbar { display: none; }
+    .workout-mode-option {
+      flex: 0 0 calc((100% - 1rem) / 3);
+      scroll-snap-align: start;
+      white-space: nowrap;
+    }
+    @media (max-width: 430px) {
+      .ride-mode-target-value {
+        font-size: clamp(5rem, 26vw, 7rem);
+      }
+    }
+    @media (max-width: 375px) {
+      .ride-mode-target-adjusters {
+        grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem;
+      }
+      #rideModeResMinusBtn,
+      #rideModeResPlusBtn {
+        width: 3.5rem;
+        height: 3.5rem;
+      }
+      .ride-mode-target-value {
+        font-size: clamp(4.5rem, 24vw, 6rem);
+      }
+    }
+    @media (max-width: 360px) {
+      .workout-mode-scroller .workout-mode-option {
+        min-width: 0;
+        padding-left: 0.25rem;
+        padding-right: 0.25rem;
+      }
+      .workout-mode-scroller[aria-label="Workout plans"] .workout-mode-option {
+        font-size: 0.625rem;
+      }
+      #modeManualBtn { white-space: normal; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ride-cue-digit { animation: none; }
+    }
+    @media (max-height: 760px) {
+      .ride-mode-telemetry {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        opacity: 0.16;
+        pointer-events: none;
+      }
+      .ride-mode-telemetry-label { display: none; }
+      .ride-mode-telemetry canvas { height: 100%; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -75,7 +157,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">RideTrack <span class="text-emerald-400">FTMS</span></h1>
-            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.5</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.6</span>
             <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
               <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
               <span id="statusText">Disconnected</span>
@@ -117,7 +199,7 @@
           <input id="autoStartCheckbox" type="checkbox" checked class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
           <span>Auto-start on pedal</span>
         </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200" title="Toggle between 1-byte (1-32) and 2-byte x10 resolution for FTMS opcode 0x04">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200" title="Multiply the signed 16-bit FTMS resistance command by 10 for bikes that require it">
           <input id="resScaleCheckbox" type="checkbox" class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
           <span>0x04 x10 scale</span>
         </label>
@@ -195,6 +277,9 @@
         <button id="resetBtn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 active:scale-95 transition-all">
           Finish / Reset
         </button>
+        <button id="rideModeBtn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 active:scale-95 transition-all">
+          Manual Training Mode
+        </button>
       </div>
       <div class="flex items-center gap-2 text-xs">
         <span id="autoSaveBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 font-medium">
@@ -217,16 +302,19 @@
       </div>
 
       <!-- Mode Selector Tabs -->
-      <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800" role="tablist">
-        <button id="modeManualBtn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-500/30">
+      <div class="workout-mode-scroller p-1 rounded-xl bg-slate-900 border border-slate-800" role="group" aria-label="Workout plans">
+        <button id="modeManualBtn" type="button" data-workout-mode="manual" class="workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-500/30" aria-pressed="true">
           Manual Control
         </button>
-        <button id="modeAlpeBtn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+        <button id="modeAlpeBtn" type="button" data-workout-mode="alpe" class="workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white" aria-pressed="false">
           Alpe d'Huez
         </button>
-        <button id="modeHiitBtn" type="button" class="py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white">
+        <button id="modeHiitBtn" type="button" data-workout-mode="hiit" class="workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white" aria-pressed="false">
           HIIT (20m)
         </button>
+        <button type="button" data-workout-mode="hill" class="workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white" aria-pressed="false">Hill</button>
+        <button type="button" data-workout-mode="flat" class="workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white" aria-pressed="false">Flat</button>
+        <button type="button" data-workout-mode="undulate" class="workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white" aria-pressed="false">Undulate</button>
       </div>
 
       <!-- Manual Target Resistance Controls -->
@@ -234,12 +322,12 @@
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-baseline gap-2">
             <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Target Level</span>
-            <span id="targetResDisplay" class="text-2xl font-extrabold text-amber-400 tabular-nums">6</span>
+            <span id="targetResDisplay" class="inline-block w-10 text-center text-2xl font-extrabold text-amber-400 tabular-nums">6</span>
             <span class="text-xs text-slate-500">/ 32</span>
           </div>
           <div class="flex items-center gap-2">
-            <button id="resMinusBtn" type="button" class="w-11 h-10 rounded-xl font-extrabold text-base bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 active:scale-95 transition-all" aria-label="Decrease resistance">-1</button>
-            <button id="resPlusBtn" type="button" class="w-11 h-10 rounded-xl font-extrabold text-base bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 active:scale-95 transition-all" aria-label="Increase resistance">+1</button>
+            <button id="resMinusBtn" type="button" class="h-14 w-16 shrink-0 rounded-xl font-extrabold text-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 active:scale-95 transition-all" aria-label="Decrease resistance">-1</button>
+            <button id="resPlusBtn" type="button" class="h-14 w-16 shrink-0 rounded-xl font-extrabold text-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 active:scale-95 transition-all" aria-label="Increase resistance">+1</button>
           </div>
         </div>
 
@@ -306,11 +394,11 @@
         </div>
       </div>
 
-      <!-- HIIT Intervals (20m) Panel -->
-      <div id="hiitPanel" class="hidden space-y-3">
+      <!-- Timed Workout Plan Panel -->
+      <div id="timedWorkoutPanel" class="hidden space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Current Interval</div>
+            <div id="timedWorkoutDescription" class="text-xs font-bold uppercase tracking-wider text-slate-400">Current interval</div>
             <div id="hiitPhaseName" class="text-base font-extrabold text-emerald-400">Warmup (3:00)</div>
           </div>
           <div class="flex items-center gap-3 tabular-nums">
@@ -327,7 +415,7 @@
         <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
           <div id="hiitBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-300" style="width: 0%"></div>
         </div>
-        <div class="text-xs text-slate-400 flex items-center justify-between">
+        <div id="timedWorkoutSummary" class="text-xs text-slate-400 flex items-center justify-between">
           <span>3m Warmup (L6) → 14× [30s Sprint L20 / 30s Rec L6] → 3m Cooldown (L4)</span>
         </div>
       </div>
@@ -457,6 +545,89 @@
 
   </main>
 
+  <section id="rideModeView" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-950 text-white" aria-label="Ride Mode" aria-modal="true" role="dialog">
+    <div class="mx-auto flex min-h-screen w-full max-w-xl flex-col gap-4 px-7 py-4 sm:py-6" style="padding-top: max(1rem, env(safe-area-inset-top)); padding-bottom: max(1rem, env(safe-area-inset-bottom));">
+      <header class="flex items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">Ride Mode</div>
+          <div id="rideModeDeviceName" class="mt-1 truncate text-sm text-slate-400">Connect to a bike to begin</div>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <button id="rideModeConnectBtn" type="button" class="rounded-xl bg-emerald-400 px-3 py-2 text-sm font-bold text-slate-950 active:scale-95">Connect Bike</button>
+          <button id="rideModeExitBtn" type="button" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-sm font-bold text-slate-200 active:scale-95">Exit</button>
+        </div>
+      </header>
+
+      <div class="grid grid-cols-4 gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-center">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Time</div>
+          <div id="rideModeTime" class="mt-1 text-xl font-extrabold tabular-nums">00:00</div>
+        </div>
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Speed</div>
+          <div class="mt-1 text-xl font-extrabold tabular-nums"><span id="rideModeSpeed">0.0</span><span id="rideModeSpeedUnit" class="ml-1 text-xs text-slate-400">MPH</span></div>
+        </div>
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Cadence</div>
+          <div class="mt-1 text-xl font-extrabold tabular-nums"><span id="rideModeCadence">0</span><span class="ml-1 text-xs text-slate-400">RPM</span></div>
+        </div>
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Power</div>
+          <div class="mt-1 text-xl font-extrabold tabular-nums"><span id="rideModePower">--</span><span class="ml-1 text-xs text-slate-400">W</span></div>
+        </div>
+        <div class="col-span-4 flex items-center justify-center gap-2 border-t border-slate-800 pt-2 text-sm tabular-nums">
+          <span class="font-bold uppercase tracking-wider text-slate-400">Distance</span>
+          <span id="rideModeDistance" class="font-extrabold text-emerald-300">0.00</span>
+          <span id="rideModeDistanceUnit" class="text-xs font-bold text-slate-400">MI</span>
+        </div>
+      </div>
+
+      <div class="ride-mode-target-card relative flex flex-1 flex-col items-center justify-start overflow-hidden rounded-3xl border border-amber-400/30 bg-gradient-to-b from-amber-500/10 to-slate-900 px-4 pt-5 pb-2 text-center shadow-2xl shadow-amber-950/30">
+        <div class="ride-mode-target-content relative z-10 mt-auto flex w-full flex-col items-center justify-center">
+          <div class="text-xs font-bold uppercase tracking-[0.22em] text-amber-200">Target Resistance</div>
+          <div class="mt-4 text-sm font-semibold text-slate-400">Turn the bike dial to</div>
+          <div class="ride-mode-target-adjusters mt-8 w-full max-w-sm gap-2">
+            <button id="rideModeResMinusBtn" type="button" class="h-[4.5rem] w-[4.5rem] shrink-0 rounded-2xl border border-amber-400/40 bg-slate-950/70 text-4xl font-black text-amber-200 active:scale-95" aria-label="Lower target resistance">-</button>
+            <span id="rideModeTargetResistance" class="ride-mode-target-value text-center font-black leading-none tracking-tight text-amber-300 tabular-nums">6</span>
+            <button id="rideModeResPlusBtn" type="button" class="h-[4.5rem] w-[4.5rem] shrink-0 rounded-2xl border border-amber-400/40 bg-slate-950/70 text-4xl font-black text-amber-200 active:scale-95" aria-label="Raise target resistance">+</button>
+          </div>
+          <div id="rideModeCue" class="mt-7 min-h-20 w-full rounded-2xl border border-slate-700 bg-slate-950/80 px-3 py-2" role="status" aria-live="polite">
+            <div id="rideModeCueMain" class="text-3xl font-black uppercase tracking-wide text-white">Ready</div>
+            <div id="rideModeCueDetail" class="mt-1 text-xs font-semibold text-slate-400">Choose a workout for resistance change cues</div>
+          </div>
+
+          <div class="ride-mode-telemetry mt-4 w-full rounded-xl border border-slate-800 bg-slate-950/60 px-2 py-1">
+            <div class="ride-mode-telemetry-label mb-1 flex items-center justify-between text-[9px] font-bold uppercase tracking-wider text-slate-500">
+              <span>Live telemetry</span>
+              <span>Speed · Cadence</span>
+            </div>
+            <canvas id="rideModeTelemetryChart" class="h-10 w-full" aria-label="Live speed and cadence telemetry"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="mb-1 flex items-center justify-between px-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <span>Training plans</span>
+          <span>Swipe for more →</span>
+        </div>
+        <div class="workout-mode-scroller" role="group" aria-label="Training plans">
+          <button type="button" data-workout-mode="manual" class="ride-mode-select workout-mode-option rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-xs font-bold text-slate-200" aria-pressed="true">Manual</button>
+          <button type="button" data-workout-mode="alpe" class="ride-mode-select workout-mode-option rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-xs font-bold text-slate-200" aria-pressed="false">Alpe d'Huez</button>
+          <button type="button" data-workout-mode="hiit" class="ride-mode-select workout-mode-option rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-xs font-bold text-slate-200" aria-pressed="false">HIIT</button>
+          <button type="button" data-workout-mode="hill" class="ride-mode-select workout-mode-option rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-xs font-bold text-slate-200" aria-pressed="false">Hill</button>
+          <button type="button" data-workout-mode="flat" class="ride-mode-select workout-mode-option rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-xs font-bold text-slate-200" aria-pressed="false">Flat</button>
+          <button type="button" data-workout-mode="undulate" class="ride-mode-select workout-mode-option rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-xs font-bold text-slate-200" aria-pressed="false">Undulate</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button id="rideModeStartPauseBtn" type="button" class="rounded-2xl bg-emerald-400 px-4 py-4 text-lg font-extrabold text-slate-950 active:scale-[0.98]">Start Ride</button>
+        <button id="rideModeFinishBtn" type="button" class="rounded-2xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-4 text-lg font-extrabold text-cyan-200 active:scale-[0.98]">Finish Ride</button>
+      </div>
+    </div>
+  </section>
+
   <script>
     (() => {
       // ============================================================
@@ -507,6 +678,67 @@
         return segs;
       })();
 
+      function createTimedWorkout(phases) {
+        let start = 0;
+        const segments = phases.map(({ duration, name, level }) => {
+          const segment = { start, end: start + duration, name, level };
+          start = segment.end;
+          return segment;
+        });
+        return { duration: start, segments };
+      }
+
+      const TIMED_WORKOUTS = {
+        hiit: {
+          name: 'HIIT (20m)',
+          summary: '3m warmup L6 → 14× [30s sprint L20 / 30s recovery L6] → 3m cooldown L4',
+          duration: HIIT_TOTAL_SEC,
+          segments: HIIT_SEGMENTS
+        },
+        hill: {
+          name: 'Hill (20m)',
+          summary: '3m warmup L6 → 4m climb L12 → 4m climb L18 → 4m climb L24 → 3m descent L12 → 2m cooldown L6',
+          ...createTimedWorkout([
+            { duration: 180, name: 'Warmup', level: 6 },
+            { duration: 240, name: 'Climb 1', level: 12 },
+            { duration: 240, name: 'Climb 2', level: 18 },
+            { duration: 240, name: 'Climb 3', level: 24 },
+            { duration: 180, name: 'Descent', level: 12 },
+            { duration: 120, name: 'Cooldown', level: 6 }
+          ])
+        },
+        flat: {
+          name: 'Flat (20m)',
+          summary: '3m warmup L6 → 14m steady L8 → 3m cooldown L4',
+          ...createTimedWorkout([
+            { duration: 180, name: 'Warmup', level: 6 },
+            { duration: 840, name: 'Steady Ride', level: 8 },
+            { duration: 180, name: 'Cooldown', level: 4 }
+          ])
+        },
+        undulate: {
+          name: 'Undulate (20m)',
+          summary: '3m warmup L6 → rolling resistance changes every 2m → 3m cooldown L6',
+          ...createTimedWorkout([
+            { duration: 180, name: 'Warmup', level: 6 },
+            { duration: 120, name: 'Rolling 1', level: 10 },
+            { duration: 120, name: 'Rolling 2', level: 15 },
+            { duration: 120, name: 'Rolling 3', level: 11 },
+            { duration: 120, name: 'Rolling 4', level: 18 },
+            { duration: 120, name: 'Rolling 5', level: 12 },
+            { duration: 120, name: 'Rolling 6', level: 20 },
+            { duration: 120, name: 'Rolling 7', level: 14 },
+            { duration: 180, name: 'Cooldown', level: 6 }
+          ])
+        }
+      };
+
+      const WORKOUT_MODE_NAMES = {
+        manual: 'Manual',
+        alpe: "Alpe d'Huez",
+        ...Object.fromEntries(Object.entries(TIMED_WORKOUTS).map(([mode, workout]) => [mode, workout.name]))
+      };
+
       const state = {
         unit: 'mi', // 'mi' | 'km'
         connected: false,
@@ -524,9 +756,13 @@
         sessionSaved: false,
 
         // Resistance & Workout mode
-        workoutMode: 'manual', // 'manual' | 'alpe' | 'hiit'
+        workoutMode: 'manual', // 'manual' | 'alpe' | timed workout key
         targetResistance: 6,
         lastSentResistance: null,
+        rideModeOpen: false,
+        lastRidePlanTarget: null,
+        rideCueLevel: null,
+        rideCueUntil: 0,
 
         // Timer & Ride Tracking
         running: false,
@@ -614,18 +850,38 @@
 
       const startPauseBtn = el('startPauseBtn');
       const resetBtn = el('resetBtn');
+      const rideModeBtn = el('rideModeBtn');
+      const rideModeView = el('rideModeView');
+      const rideModeConnectBtn = el('rideModeConnectBtn');
+      const rideModeExitBtn = el('rideModeExitBtn');
+      const rideModeStartPauseBtn = el('rideModeStartPauseBtn');
+      const rideModeFinishBtn = el('rideModeFinishBtn');
+      const rideModeDeviceName = el('rideModeDeviceName');
+      const rideModeTime = el('rideModeTime');
+      const rideModeSpeed = el('rideModeSpeed');
+      const rideModeSpeedUnit = el('rideModeSpeedUnit');
+      const rideModeCadence = el('rideModeCadence');
+      const rideModePower = el('rideModePower');
+      const rideModeDistance = el('rideModeDistance');
+      const rideModeDistanceUnit = el('rideModeDistanceUnit');
+      const rideModeTargetResistance = el('rideModeTargetResistance');
+      const rideModeResMinusBtn = el('rideModeResMinusBtn');
+      const rideModeResPlusBtn = el('rideModeResPlusBtn');
+      const rideModeCueMain = el('rideModeCueMain');
+      const rideModeCueDetail = el('rideModeCueDetail');
+      const rideModeTelemetryChart = el('rideModeTelemetryChart');
+      const rideModeTelemetryCtx = rideModeTelemetryChart.getContext('2d');
       const autoSaveBadge = el('autoSaveBadge');
       const autoSaveBadgeText = el('autoSaveBadgeText');
 
       // Resistance & Route Control DOM
       const cpStatusBadge = el('cpStatusBadge');
       const reinitControlBtn = el('reinitControlBtn');
-      const modeManualBtn = el('modeManualBtn');
-      const modeAlpeBtn = el('modeAlpeBtn');
-      const modeHiitBtn = el('modeHiitBtn');
       const manualControlPanel = el('manualControlPanel');
       const alpeRoutePanel = el('alpeRoutePanel');
-      const hiitPanel = el('hiitPanel');
+      const timedWorkoutPanel = el('timedWorkoutPanel');
+      const timedWorkoutDescription = el('timedWorkoutDescription');
+      const timedWorkoutSummary = el('timedWorkoutSummary');
       const targetResDisplay = el('targetResDisplay');
       const resMinusBtn = el('resMinusBtn');
       const resPlusBtn = el('resPlusBtn');
@@ -845,7 +1101,7 @@
         }
       }
 
-      async function setTargetResistance(level, forceSend = false) {
+      async function setTargetResistance(level, forceSend = false, sendToBike = true) {
         const minL = state.resistanceRange.min || 1;
         const maxL = state.resistanceRange.max || 32;
         const clamped = Math.max(minL, Math.min(maxL, Math.round(level)));
@@ -865,6 +1121,15 @@
           }
         });
 
+        if (!sendToBike) {
+          if (state.demoMode) {
+            state.lastSentResistance = clamped;
+            state.resistanceLevel = clamped;
+          }
+          updateDashboardUI();
+          return;
+        }
+
         if (!forceSend && state.lastSentResistance === clamped) return;
 
         // In Demo Mode, reflect target resistance immediately in live telemetry
@@ -874,16 +1139,10 @@
           updateDashboardUI();
         }
 
-        // Opcode 0x04: Set Target Resistance Level
-        // Note: FTMS spec defines Target Resistance Level as uint8 (0.1 resolution) or sint16 on some firmwares.
-        // We support 1-byte raw (1-32) and 2-byte x10 scaled; if 0x2AD9 rejects 0x04 before init, re-init once.
-        let payload;
-        if (resScaleCheckbox.checked) {
-          const scaled = clamped * 10;
-          payload = new Uint8Array([0x04, scaled & 0xff, (scaled >> 8) & 0xff]);
-        } else {
-          payload = new Uint8Array([0x04, clamped]);
-        }
+        // Opcode 0x04 takes a signed 16-bit target resistance value.
+        const payload = new Uint8Array(3);
+        payload[0] = 0x04;
+        new DataView(payload.buffer).setInt16(1, clamped * (resScaleCheckbox.checked ? 10 : 1), true);
 
         let sent = await writeControlPoint(payload, `Target L${clamped}`);
         if (!sent && !state.demoMode && state.controlPointChar) {
@@ -900,6 +1159,36 @@
       // ============================================================
       // WORKOUT & ROUTE SIMULATOR ENGINE
       // ============================================================
+      function getTimedWorkoutProgress(workout, elapsed) {
+        const elapsedClamped = Math.min(workout.duration - 1, Math.max(0, elapsed));
+        const index = workout.segments.findIndex(segment => elapsedClamped >= segment.start && elapsedClamped < segment.end);
+        const currentIndex = index < 0 ? workout.segments.length - 1 : index;
+        const current = workout.segments[currentIndex];
+        const next = workout.segments[currentIndex + 1] || null;
+        return {
+          current,
+          next,
+          secondsToChange: next ? Math.max(0, current.end - elapsed) : null,
+          complete: elapsed >= workout.duration
+        };
+      }
+
+      function updateWorkoutModeButtons() {
+        document.querySelectorAll('[data-workout-mode]').forEach(button => {
+          const selected = button.dataset.workoutMode === state.workoutMode;
+          button.setAttribute('aria-pressed', String(selected));
+          if (button.classList.contains('ride-mode-select')) {
+            button.className = selected
+              ? 'ride-mode-select workout-mode-option rounded-xl border border-amber-400/50 bg-amber-400/15 px-2 py-2 text-xs font-bold text-amber-200'
+              : 'ride-mode-select workout-mode-option rounded-xl border border-slate-700 bg-slate-900 px-2 py-2 text-xs font-bold text-slate-200';
+          } else {
+            button.className = selected
+              ? 'workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-500/30'
+              : 'workout-mode-option py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white';
+          }
+        });
+      }
+
       function initAlpeSvg() {
         const minElev = 700;
         const maxElev = 2000;
@@ -921,6 +1210,133 @@
         alpeAreaPath.setAttribute('d', areaD);
       }
 
+      function getRidePlanState() {
+        if (state.workoutMode === 'alpe') {
+          const distance = Math.min(ALPE_TOTAL_METERS, Math.max(0, state.distanceMeters));
+          let index = 0;
+          while (index + 1 < ALPE_PROFILE.length && distance >= ALPE_PROFILE[index + 1].distM) {
+            index++;
+          }
+          const current = ALPE_PROFILE[index];
+          const next = ALPE_PROFILE[index + 1] || null;
+          const speedMps = state.speedKmh / 3.6;
+          const secondsToChange = next && speedMps > 0
+            ? Math.max(0, (next.distM - distance) / speedMps)
+            : null;
+          return {
+            target: current.level,
+            nextTarget: next ? next.level : null,
+            secondsToChange,
+            complete: distance >= ALPE_TOTAL_METERS
+          };
+        }
+
+        const workout = TIMED_WORKOUTS[state.workoutMode];
+        if (workout) {
+          const elapsed = state.bikeElapsedSec !== null && state.bikeElapsedSec > 0
+            ? state.bikeElapsedSec
+            : state.localElapsedSec;
+          const progress = getTimedWorkoutProgress(workout, elapsed);
+          return {
+            target: progress.current.level,
+            nextTarget: progress.next ? progress.next.level : null,
+            secondsToChange: progress.secondsToChange,
+            complete: progress.complete
+          };
+        }
+
+        return { target: state.targetResistance, nextTarget: null, secondsToChange: null, complete: false };
+      }
+
+      function updateRideModeUI() {
+        const plan = getRidePlanState();
+        const now = Date.now();
+        if (state.running && state.lastRidePlanTarget !== null && plan.target !== state.lastRidePlanTarget) {
+          state.rideCueLevel = plan.target;
+          state.rideCueUntil = now + 3000;
+        }
+        state.lastRidePlanTarget = plan.target;
+
+        const elapsed = state.bikeElapsedSec !== null && state.bikeElapsedSec > 0
+          ? state.bikeElapsedSec
+          : state.localElapsedSec;
+        rideModeTime.textContent = formatTime(elapsed);
+        rideModeSpeed.textContent = convertSpeed(state.speedKmh).toFixed(1);
+        rideModeSpeedUnit.textContent = state.unit === 'mi' ? 'MPH' : 'KM/H';
+        rideModeCadence.textContent = Math.round(state.cadenceRpm);
+        rideModePower.textContent = state.powerWatts !== null ? state.powerWatts : '--';
+        rideModeDistance.textContent = convertDistance(state.distanceMeters).toFixed(2);
+        rideModeDistanceUnit.textContent = state.unit === 'mi' ? 'MI' : 'KM';
+        rideModeTargetResistance.textContent = plan.target;
+        rideModeResMinusBtn.classList.toggle('invisible', state.workoutMode !== 'manual');
+        rideModeResPlusBtn.classList.toggle('invisible', state.workoutMode !== 'manual');
+        rideModeDeviceName.textContent = state.demoMode
+          ? 'Demo bike'
+          : (state.connected && state.device ? state.device.name || 'Bike connected' : 'Connect to a bike to begin');
+        rideModeConnectBtn.classList.toggle('hidden', state.connected || state.demoMode);
+
+        updateWorkoutModeButtons();
+
+        rideModeCueMain.classList.remove('ride-cue-digit');
+        if (state.running && plan.nextTarget !== null && plan.secondsToChange !== null &&
+            plan.secondsToChange > 0 && plan.secondsToChange <= 3) {
+          rideModeCueMain.textContent = Math.ceil(plan.secondsToChange);
+          rideModeCueMain.classList.add('ride-cue-digit');
+          rideModeCueMain.className = 'ride-cue-digit text-5xl font-black text-amber-300';
+          rideModeCueDetail.textContent = `GET READY · CHANGE TO ${plan.nextTarget}`;
+        } else if (state.running && state.rideCueUntil > now) {
+          rideModeCueMain.textContent = `CHANGE TO ${state.rideCueLevel}`;
+          rideModeCueMain.className = 'text-3xl font-black uppercase tracking-wide text-amber-300';
+          rideModeCueDetail.textContent = 'Turn the bike dial to match the target';
+        } else if (!state.running) {
+          rideModeCueMain.textContent = 'READY';
+          rideModeCueMain.className = 'text-3xl font-black uppercase tracking-wide text-white';
+          rideModeCueDetail.textContent = state.workoutMode === 'manual'
+            ? 'Start your ride when you are ready'
+            : `Start to follow the ${WORKOUT_MODE_NAMES[state.workoutMode]} resistance plan`;
+        } else if (plan.nextTarget !== null) {
+          rideModeCueMain.textContent = plan.secondsToChange !== null
+            ? `NEXT IN ${formatTime(plan.secondsToChange)}`
+            : `NEXT: ${plan.nextTarget}`;
+          rideModeCueMain.className = 'text-2xl font-black uppercase tracking-wide text-white';
+          rideModeCueDetail.textContent = plan.secondsToChange !== null
+            ? `Change to ${plan.nextTarget}`
+            : 'Continue riding toward the next workout change';
+        } else {
+          if (state.workoutMode === 'manual') {
+            rideModeCueMain.textContent = 'MANUAL RIDE';
+            rideModeCueMain.className = 'text-2xl font-black uppercase tracking-wide text-white';
+            rideModeCueDetail.textContent = 'Follow your own resistance plan';
+          } else if (plan.complete) {
+            rideModeCueMain.textContent = 'WORKOUT COMPLETE';
+            rideModeCueMain.className = 'text-2xl font-black uppercase tracking-wide text-white';
+            rideModeCueDetail.textContent = 'Stay on the target resistance';
+          } else {
+            rideModeCueMain.textContent = `TARGET ${plan.target}`;
+            rideModeCueMain.className = 'text-2xl font-black uppercase tracking-wide text-white';
+            rideModeCueDetail.textContent = `Follow the ${WORKOUT_MODE_NAMES[state.workoutMode]} plan`;
+          }
+        }
+
+        rideModeStartPauseBtn.textContent = state.running
+          ? 'Pause Ride'
+          : (elapsed > 0 ? 'Resume Ride' : 'Start Ride');
+        rideModeStartPauseBtn.className = state.running
+          ? 'rounded-2xl bg-amber-400 px-4 py-4 text-lg font-extrabold text-slate-950 active:scale-[0.98]'
+          : 'rounded-2xl bg-emerald-400 px-4 py-4 text-lg font-extrabold text-slate-950 active:scale-[0.98]';
+      }
+
+      function setRideModeOpen(open) {
+        state.rideModeOpen = open;
+        rideModeView.classList.toggle('hidden', !open);
+        document.body.classList.toggle('overflow-hidden', open);
+        if (open) {
+          drawRideModeTelemetry();
+          rideModeExitBtn.focus();
+        }
+        else rideModeBtn.focus();
+      }
+
       function evaluateWorkoutProfile() {
         if (state.workoutMode === 'alpe') {
           const distM = Math.min(ALPE_TOTAL_METERS, Math.max(0, state.distanceMeters));
@@ -928,7 +1344,7 @@
 
           // Find current segment
           let segIdx = 0;
-          for (let i = 0; i < ALPE_PROFILE.length - 1; i++) {
+          for (let i = 0; i < ALPE_PROFILE.length; i++) {
             if (distM >= ALPE_PROFILE[i].distM) segIdx = i;
           }
           const s0 = ALPE_PROFILE[segIdx];
@@ -957,40 +1373,41 @@
           if (state.running && state.targetResistance !== s0.level) {
             setTargetResistance(s0.level);
           }
-        } else if (state.workoutMode === 'hiit') {
+        } else if (TIMED_WORKOUTS[state.workoutMode]) {
+          const workout = TIMED_WORKOUTS[state.workoutMode];
           const elapsed = state.bikeElapsedSec !== null && state.bikeElapsedSec > 0 ? state.bikeElapsedSec : state.localElapsedSec;
-          const clampedSec = Math.min(HIIT_TOTAL_SEC - 1, Math.max(0, elapsed));
-          const seg = HIIT_SEGMENTS.find(s => clampedSec >= s.start && clampedSec < s.end) || HIIT_SEGMENTS[HIIT_SEGMENTS.length - 1];
-          const rem = Math.max(0, seg.end - clampedSec);
+          const progress = getTimedWorkoutProgress(workout, elapsed);
+          const segment = progress.current;
+          const remaining = Math.max(0, segment.end - elapsed);
 
-          hiitPhaseName.textContent = `${seg.name} (${formatTime(seg.end - seg.start)})`;
-          hiitPhaseName.className = seg.level >= 18
+          timedWorkoutDescription.textContent = workout.name;
+          timedWorkoutSummary.textContent = workout.summary;
+          hiitPhaseName.textContent = `${segment.name} (${formatTime(segment.end - segment.start)})`;
+          hiitPhaseName.className = segment.level >= 18
             ? 'text-base font-extrabold text-rose-400'
             : 'text-base font-extrabold text-emerald-400';
-          hiitCountdown.textContent = formatTime(rem);
-          hiitTargetLevelText.textContent = `L${seg.level}`;
-          hiitBar.style.width = `${Math.min(100, (elapsed / HIIT_TOTAL_SEC) * 100).toFixed(1)}%`;
+          hiitCountdown.textContent = formatTime(remaining);
+          hiitTargetLevelText.textContent = `L${segment.level}`;
+          hiitBar.style.width = `${Math.min(100, (elapsed / workout.duration) * 100).toFixed(1)}%`;
 
-          if (state.running && state.targetResistance !== seg.level) {
-            setTargetResistance(seg.level);
+          if (state.running && state.targetResistance !== segment.level) {
+            setTargetResistance(segment.level);
           }
         }
       }
 
       function setWorkoutMode(mode) {
         state.workoutMode = mode;
-        const activeCls = 'py-2 px-2 rounded-lg text-xs font-bold transition-all bg-amber-500/20 text-amber-300 border border-amber-500/30';
-        const idleCls = 'py-2 px-2 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white';
-
-        modeManualBtn.className = mode === 'manual' ? activeCls : idleCls;
-        modeAlpeBtn.className = mode === 'alpe' ? activeCls : idleCls;
-        modeHiitBtn.className = mode === 'hiit' ? activeCls : idleCls;
+        state.lastRidePlanTarget = getRidePlanState().target;
+        state.rideCueUntil = 0;
+        updateWorkoutModeButtons();
 
         manualControlPanel.classList.toggle('hidden', mode !== 'manual');
         alpeRoutePanel.classList.toggle('hidden', mode !== 'alpe');
-        hiitPanel.classList.toggle('hidden', mode !== 'hiit');
+        timedWorkoutPanel.classList.toggle('hidden', !TIMED_WORKOUTS[mode]);
 
         evaluateWorkoutProfile();
+        updateRideModeUI();
       }
 
       // ============================================================
@@ -1234,15 +1651,14 @@
               const dv = ev.target.value;
               const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
               appendDebug(`RX 0x2ADA Status: ${bytesToHex(bytes)}`, true);
-              if (bytes.length >= 2 && bytes[0] === 0x08) {
-                // 0x08 = Target Resistance Level Changed
-                const lvl = bytes.length >= 3 ? (bytes[1] | (bytes[2] << 8)) : bytes[1];
-                const normalized = lvl > 100 ? Math.round(lvl / 10) : lvl;
-                state.resistanceLevel = normalized;
+              if (bytes.length >= 3 && bytes[0] === 0x07) {
+                // 0x07 = Target Resistance Level Changed
+                const lvl = dv.getInt16(1, true);
+                state.resistanceLevel = lvl;
                 if (state.workoutMode === 'manual') {
                   const minL = state.resistanceRange.min || 1;
                   const maxL = state.resistanceRange.max || 32;
-                  const synced = Math.max(minL, Math.min(maxL, Math.round(normalized)));
+                  const synced = Math.max(minL, Math.min(maxL, Math.round(lvl)));
                   state.targetResistance = synced;
                   targetResDisplay.textContent = synced;
                   resSlider.value = synced;
@@ -1279,6 +1695,7 @@
 
           state.connected = true;
           setConnectionUI('connected', device.name || 'SPORT02-084C');
+          updateRideModeUI();
           showToast(`Connected to ${device.name || 'Bike'}!`);
           appendDebug('Subscribed to FTMS 0x2AD2 Indoor Bike Data notifications.', true);
 
@@ -1295,6 +1712,7 @@
           }
         } catch (err) {
           setConnectionUI('disconnected');
+          updateRideModeUI();
           if (err.name !== 'NotFoundError') {
             showToast(`BLE Error: ${err.message}`, 'err');
             appendDebug(`Connection error: ${err.message}`, true);
@@ -1310,6 +1728,7 @@
         state.controlPointChar = null;
         state.controlReady = false;
         setConnectionUI('disconnected');
+        updateRideModeUI();
         showToast('Bike disconnected.', 'warn');
         appendDebug('GATT server disconnected.', true);
       }
@@ -1333,6 +1752,7 @@
         demoBtn.textContent = 'Stop Demo Mode';
         demoBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 transition-colors';
         setConnectionUI('connected', 'DEMO-SPORT02');
+        updateRideModeUI();
         cpStatusBadge.textContent = '0x2AD9: Simulated';
         cpStatusBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
         showToast('Demo Mode started! Simulating FTMS 0x2AD2 & 0x2AD9.');
@@ -1390,6 +1810,7 @@
         demoBtn.textContent = 'Start Demo Mode';
         demoBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition-colors';
         if (!state.connected) setConnectionUI('disconnected');
+        updateRideModeUI();
         appendDebug('Demo Mode stopped.', true);
       }
 
@@ -1409,6 +1830,7 @@
         timerStateDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
 
         evaluateWorkoutProfile();
+        updateDashboardUI();
 
         state.timerInterval = setInterval(() => {
           state.localElapsedSec += 1;
@@ -1426,6 +1848,7 @@
         startPauseBtn.textContent = 'Resume';
         startPauseBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 active:scale-95 transition-all min-w-[100px]';
         timerStateDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        updateRideModeUI();
       }
 
       function resetRide() {
@@ -1455,11 +1878,15 @@
         state.cadenceSampleSum = 0;
         state.cadenceSampleCount = 0;
         state.chartData = [];
+        state.lastRidePlanTarget = getRidePlanState().target;
+        state.rideCueLevel = null;
+        state.rideCueUntil = 0;
         startPauseBtn.textContent = 'Start';
         timerStateDot.className = 'w-2 h-2 rounded-full bg-slate-600';
         evaluateWorkoutProfile();
         updateDashboardUI();
         drawChart();
+        drawRideModeTelemetry();
       }
 
       // ============================================================
@@ -1509,6 +1936,7 @@
         valEnergyRate.textContent = state.energyPerHour !== null ? `${state.energyPerHour} kcal/h` : '-- kcal/h';
         valHeartRate.textContent = state.heartRate !== null ? state.heartRate : '--';
         valMet.textContent = state.met !== null ? `MET: ${state.met.toFixed(1)}` : 'MET: --';
+        updateRideModeUI();
       }
 
       // ============================================================
@@ -1523,6 +1951,7 @@
           state.chartData.shift();
         }
         drawChart();
+        drawRideModeTelemetry();
       }
 
       function resizeCanvas() {
@@ -1532,6 +1961,7 @@
         telemetryChart.height = Math.max(1, Math.floor(rect.height * dpr));
         chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         drawChart();
+        drawRideModeTelemetry();
       }
 
       function drawChart() {
@@ -1573,6 +2003,39 @@
 
         plotLine('speed', maxSpd, '#22d3ee');
         plotLine('cadence', maxCad, '#34d399');
+      }
+
+      function drawRideModeTelemetry() {
+        const w = rideModeTelemetryChart.clientWidth || 300;
+        const h = rideModeTelemetryChart.clientHeight || 40;
+        const dpr = window.devicePixelRatio || 1;
+        rideModeTelemetryChart.width = Math.max(1, Math.floor(w * dpr));
+        rideModeTelemetryChart.height = Math.max(1, Math.floor(h * dpr));
+        rideModeTelemetryCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        rideModeTelemetryCtx.clearRect(0, 0, w, h);
+
+        if (state.chartData.length < 2) return;
+
+        const maxSpeed = Math.max(25, ...state.chartData.map(point => point.speed));
+        const maxCadence = Math.max(100, ...state.chartData.map(point => point.cadence));
+        const stepX = w / (MAX_CHART_POINTS - 1);
+        const startOffset = Math.max(0, MAX_CHART_POINTS - state.chartData.length);
+        const plotLine = (key, maxValue, color) => {
+          rideModeTelemetryCtx.strokeStyle = color;
+          rideModeTelemetryCtx.lineWidth = 1.5;
+          rideModeTelemetryCtx.lineJoin = 'round';
+          rideModeTelemetryCtx.beginPath();
+          state.chartData.forEach((point, index) => {
+            const x = (startOffset + index) * stepX;
+            const y = h - 3 - (point[key] / maxValue) * (h - 6);
+            if (index === 0) rideModeTelemetryCtx.moveTo(x, y);
+            else rideModeTelemetryCtx.lineTo(x, y);
+          });
+          rideModeTelemetryCtx.stroke();
+        };
+
+        plotLine('speed', maxSpeed, '#22d3ee');
+        plotLine('cadence', maxCadence, '#34d399');
       }
 
       // ============================================================
@@ -1712,6 +2175,19 @@
       startPauseBtn.addEventListener('click', () => state.running ? pauseTimer() : startTimer());
       resetBtn.addEventListener('click', resetRide);
       exportCsvBtn.addEventListener('click', exportCsv);
+      rideModeBtn.addEventListener('click', () => setRideModeOpen(true));
+      rideModeConnectBtn.addEventListener('click', connectBluetooth);
+      rideModeExitBtn.addEventListener('click', () => setRideModeOpen(false));
+      rideModeStartPauseBtn.addEventListener('click', () => state.running ? pauseTimer() : startTimer());
+      rideModeFinishBtn.addEventListener('click', resetRide);
+      rideModeResMinusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance - 1, true, false));
+      rideModeResPlusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance + 1, true, false));
+      document.querySelectorAll('[data-workout-mode]').forEach(button => {
+        button.addEventListener('click', () => setWorkoutMode(button.dataset.workoutMode));
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && state.rideModeOpen) setRideModeOpen(false);
+      });
 
       // Resistance & Workout Control Listeners
       reinitControlBtn.addEventListener('click', async () => {
@@ -1731,10 +2207,6 @@
       document.querySelectorAll('.res-preset-btn').forEach(btn => {
         btn.addEventListener('click', () => setTargetResistance(Number(btn.dataset.preset), true));
       });
-
-      modeManualBtn.addEventListener('click', () => setWorkoutMode('manual'));
-      modeAlpeBtn.addEventListener('click', () => setWorkoutMode('alpe'));
-      modeHiitBtn.addEventListener('click', () => setWorkoutMode('hiit'));
 
       // Auto-save on page backgrounding or close
       document.addEventListener('visibilitychange', () => {
