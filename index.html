@@ -157,7 +157,7 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">RideTrack <span class="text-emerald-400">FTMS</span></h1>
-            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.6</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800/90 text-cyan-300 border border-slate-700/80" title="App version">v1.7</span>
             <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
               <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
               <span id="statusText">Disconnected</span>
@@ -192,25 +192,10 @@
     <div class="max-w-5xl mx-auto px-4 pb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
       <div class="flex items-center gap-4 flex-wrap">
         <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200">
-          <input id="acceptAllCheckbox" type="checkbox" class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
-          <span>Scan all BLE devices (fallback)</span>
-        </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200">
           <input id="autoStartCheckbox" type="checkbox" checked class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
           <span>Auto-start on pedal</span>
         </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200" title="Multiply the signed 16-bit FTMS resistance command by 10 for bikes that require it">
-          <input id="resScaleCheckbox" type="checkbox" class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
-          <span>0x04 x10 scale</span>
-        </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-200" title="If resistance is missing from 0x2AD2, try reading 0x2AD6 Supported Resistance Range or decoding custom bytes">
-          <input id="resDebugCheckbox" type="checkbox" checked class="rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
-          <span>Auto-probe 0x2AD6</span>
-        </label>
       </div>
-      <button id="demoBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition-colors">
-        Start Demo Mode
-      </button>
     </div>
   </header>
 
@@ -292,13 +277,7 @@
     <!-- Resistance & Route Control Card (FTMS 0x2AD9) -->
     <section class="rounded-2xl bg-[#111827] border border-slate-800/90 p-4 sm:p-5 shadow-lg space-y-4" aria-label="Resistance and Route Control">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <h2 class="text-sm font-bold text-white">Resistance &amp; Route Control</h2>
-          <span id="cpStatusBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">0x2AD9: Standby</span>
-        </div>
-        <button id="reinitControlBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 active:scale-95 transition-all">
-          Re-init Control
-        </button>
+        <h2 class="text-sm font-bold text-white">Resistance &amp; Route Control</h2>
       </div>
 
       <!-- Mode Selector Tabs -->
@@ -516,20 +495,63 @@
       <div id="historyList" class="space-y-2.5"></div>
     </section>
 
-    <!-- Collapsible BLE Debug Log Drawer -->
+    <!-- Collapsible Advanced Settings & Diagnostics Drawer -->
     <section class="rounded-2xl bg-[#111827] border border-slate-800/90 overflow-hidden shadow-lg">
       <button id="debugToggleBtn" type="button" class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-800/40 transition-colors">
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
-          <span class="text-sm font-bold text-white">BLE Debug Log</span>
-          <span class="text-xs text-slate-400 font-mono">(0x2AD2 RX &amp; 0x2AD9 TX)</span>
+          <span class="text-sm font-bold text-white">Advanced Settings &amp; Diagnostics</span>
+          <span class="text-xs text-slate-400">(Connection options &amp; log)</span>
         </div>
         <svg id="debugChevron" class="w-4 h-4 text-slate-400 transition-transform duration-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="6 9 12 15 18 9" />
         </svg>
       </button>
 
-      <div id="debugPanel" class="hidden border-t border-slate-800/90 p-4 space-y-3 bg-[#0b101b]">
+      <div id="debugPanel" class="hidden border-t border-slate-800/90 p-4 space-y-4 bg-[#0b101b]">
+        <!-- Most Used: Reconnect & Demo Mode -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="space-y-1">
+              <button id="reinitControlBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 active:scale-95 transition-all">
+                Reconnect Bike Control
+              </button>
+              <p class="text-[10px] text-slate-500">Resend handshake if bike stops responding.</p>
+            </div>
+            <div class="space-y-1">
+              <button id="demoBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 transition-colors">
+                Start Demo Mode
+              </button>
+              <p class="text-[10px] text-slate-500">Preview the app without a bike.</p>
+            </div>
+          </div>
+          <span id="cpStatusBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700">Control: Standby</span>
+        </div>
+
+        <!-- User-friendly Bike Connection Options -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-300">
+          <label class="flex items-start gap-2.5 cursor-pointer select-none hover:text-white bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+            <input id="acceptAllCheckbox" type="checkbox" class="mt-0.5 rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
+            <span>
+              <span class="block font-semibold text-slate-200">Show all Bluetooth devices</span>
+              <span class="block mt-0.5 text-[11px] text-slate-400">Use if your bike doesn't appear in the normal list.</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer select-none hover:text-white bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+            <input id="resScaleCheckbox" type="checkbox" class="mt-0.5 rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
+            <span>
+              <span class="block font-semibold text-slate-200">Resistance scaling (×10)</span>
+              <span class="block mt-0.5 text-[11px] text-slate-400">Try this if changing resistance doesn't move the bike's load.</span>
+            </span>
+          </label>
+          <label class="flex items-start gap-2.5 cursor-pointer select-none hover:text-white bg-slate-900/70 p-3 rounded-xl border border-slate-800">
+            <input id="resDebugCheckbox" type="checkbox" checked class="mt-0.5 rounded bg-slate-800 border-slate-700 text-emerald-500 focus:ring-emerald-500/40" />
+            <span>
+              <span class="block font-semibold text-slate-200">Detect bike resistance range</span>
+              <span class="block mt-0.5 text-[11px] text-slate-400">Auto-read min/max resistance levels on connect.</span>
+            </span>
+          </label>
+        </div>
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div id="lastFlagsSummary" class="text-xs font-mono text-emerald-400 break-all">Flags: waiting for packet...</div>
           <div class="flex items-center gap-2">
@@ -561,19 +583,23 @@
       <div class="grid grid-cols-4 gap-2 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-center">
         <div>
           <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Time</div>
-          <div id="rideModeTime" class="mt-1 text-xl font-extrabold tabular-nums">00:00</div>
+          <div id="rideModeTime" class="mt-1 text-xl font-extrabold tabular-nums leading-none">00:00</div>
+          <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">min</div>
         </div>
         <div>
           <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Speed</div>
-          <div class="mt-1 text-xl font-extrabold tabular-nums"><span id="rideModeSpeed">0.0</span><span id="rideModeSpeedUnit" class="ml-1 text-xs text-slate-400">MPH</span></div>
+          <div id="rideModeSpeed" class="mt-1 text-xl font-extrabold tabular-nums leading-none">0.0</div>
+          <div id="rideModeSpeedUnit" class="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">MPH</div>
         </div>
         <div>
           <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Cadence</div>
-          <div class="mt-1 text-xl font-extrabold tabular-nums"><span id="rideModeCadence">0</span><span class="ml-1 text-xs text-slate-400">RPM</span></div>
+          <div id="rideModeCadence" class="mt-1 text-xl font-extrabold tabular-nums leading-none">0</div>
+          <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">RPM</div>
         </div>
         <div>
           <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Power</div>
-          <div class="mt-1 text-xl font-extrabold tabular-nums"><span id="rideModePower">--</span><span class="ml-1 text-xs text-slate-400">W</span></div>
+          <div id="rideModePower" class="mt-1 text-xl font-extrabold tabular-nums leading-none">--</div>
+          <div class="mt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">W</div>
         </div>
         <div class="col-span-4 flex items-center justify-center gap-2 border-t border-slate-800 pt-2 text-sm tabular-nums">
           <span class="font-bold uppercase tracking-wider text-slate-400">Distance</span>
@@ -1219,7 +1245,12 @@
           }
           const current = ALPE_PROFILE[index];
           const next = ALPE_PROFILE[index + 1] || null;
-          const speedMps = state.speedKmh / 3.6;
+          // Use a recent rolling speed average so the 3..2..1 countdown doesn't jump on speed dips
+          const recentSpeeds = state.chartData.slice(-5).map(p => state.unit === 'mi' ? p.speed / KM_TO_MI : p.speed).filter(s => s > 0);
+          const avgRecentKmh = recentSpeeds.length > 0
+            ? recentSpeeds.reduce((a, b) => a + b, 0) / recentSpeeds.length
+            : state.speedKmh;
+          const speedMps = avgRecentKmh / 3.6;
           const secondsToChange = next && speedMps > 0
             ? Math.max(0, (next.distM - distance) / speedMps)
             : null;
@@ -2180,8 +2211,8 @@
       rideModeExitBtn.addEventListener('click', () => setRideModeOpen(false));
       rideModeStartPauseBtn.addEventListener('click', () => state.running ? pauseTimer() : startTimer());
       rideModeFinishBtn.addEventListener('click', resetRide);
-      rideModeResMinusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance - 1, true, false));
-      rideModeResPlusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance + 1, true, false));
+      rideModeResMinusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance - 1, true, true));
+      rideModeResPlusBtn.addEventListener('click', () => setTargetResistance(state.targetResistance + 1, true, true));
       document.querySelectorAll('[data-workout-mode]').forEach(button => {
         button.addEventListener('click', () => setWorkoutMode(button.dataset.workoutMode));
       });
